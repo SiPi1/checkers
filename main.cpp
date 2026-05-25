@@ -20,7 +20,7 @@ class Square {
     static Square fromStr(std::string str) {
         Square square;
         square.col = (str.data()[0] - 'a')/2;
-        square.row = str.data()[1] - '1';
+        square.row = '8' - str.data()[1];
         return square;
     }
 
@@ -63,35 +63,40 @@ class Board {
     uint32_t pieces[2] = {(1<<12)-1, (4293918720U)};//trust ig - used to be ~((1<<20)-1) but gnu got mad
     uint32_t kings = 0;
     int activePlayer = WHITE;
+    std::string stringRep = "";
 
     public:
     Board() { };
-    Board(uint32_t white, uint32_t black, uint32_t kings) {
+    Board(uint32_t white, uint32_t black, uint32_t kings, int activePlayer) {
         this->pieces[WHITE] = white;
         this->pieces[BLACK] = black;
         this->kings = kings;
+        this->activePlayer = activePlayer;
     }
 
-    static Board fromData(uint32_t white, uint32_t black, uint32_t kings) {
-        return Board(white, black, kings);
+    static Board fromData(uint32_t white, uint32_t black, uint32_t kings, int activePlayer) {
+        return Board(white, black, kings, activePlayer);
     }
 
-    void print() {
+    std::string toString() {
         uint32_t tempWhite = pieces[WHITE];
         uint32_t tempBlack = pieces[BLACK];
         uint32_t tempKings = kings;
+        std::string str = "";
 
         for (int i = 0; i < 8; i++) {
-            std::cout << std::endl << i+1 << ((i & 1) ? "    -  " : "    ");
+            str += "\n";
+            str += ('1' + (7-i));
+            str += ((i & 1) ? "    -  " : "    ");
 
             for (int j = 0; j < 4; j++) {
-                std::cout 
-                    << static_cast<char>(
+                str +=
+                 static_cast<char>(
                         ('o' * (tempBlack&1)) //if current black bit, print black piece
                         + ('x' * (tempWhite&1)) //if current white bit, print white piece
                         + ((('A' - 'a') * (tempKings&1))) //if current bit is a king, capitalize
-                        + (' ' * ((~tempBlack)&(~tempWhite)&1))) //else, print nothing
-                    << ((i & 1) && j==3 ? "" : "  -  ");
+                        + (' ' * ((~tempBlack)&(~tempWhite)&1))); //else, print nothing
+                str += ((i & 1) && j==3 ? "" : "  -  ");
 
                 //advance bits
                 tempWhite = tempWhite>>1;
@@ -100,7 +105,8 @@ class Board {
             }
         }
         
-        std::cout << "\n\n     a  b  c  d  e  f  g  h\n\n";
+        str += "\n\n     a  b  c  d  e  f  g  h\n\n";
+        return str;
     }
 
     bool isValidStart(Square square) {
@@ -134,33 +140,46 @@ class Board {
 
         for (int i = 0; i < partialMove.size() - 1; i++) {
 
-            bool isValidJumpDest = (
-                //is a place the piece can move
-                ((partialMove[i]
+
+            //RETURNS FALSE IN MOST RECENT GAME -- REFACTOR AND DEBUG
+            //after a6 b5, d3 c4, b5 d3, b3 a4, e6 d5, e2 c4 e6, g6 h5, f3 e4, b7 a6, h3 g4, f7    d5    f3, d1 e2, f3 d1 b3
+
+            uint32_t forwardDests = (partialMove[i]
                         .transform(true, activePlayer == WHITE)
                         .transform(true, activePlayer == WHITE)
                         .getBit() 
                     + partialMove[i]
                         .transform(false, activePlayer == WHITE)
                         .transform(false, activePlayer == WHITE)
-                        .getBit())
-                + ((partialMove[i]
+                        .getBit());
+
+            uint32_t backwardsDests = (partialMove[i]
                         .transform(true, activePlayer != WHITE)
                         .transform(true, activePlayer != WHITE)
                         .getBit() 
                     + partialMove[i]
                         .transform(false, activePlayer != WHITE)
                         .transform(false, activePlayer != WHITE)
-                        .getBit())
-                    * ((partialMove[i].getBit() & kings) > 0)))
-            //is empty
-            & ~pieces[0] 
-            & ~pieces[1]
-            & partialMove[i+1].getBit())
-            > 0;
+                        .getBit());
+
+            uint32_t isKing = (partialMove[i].getBit() & branchedBoard.kings);
+
+            uint32_t possibleDests = forwardDests
+                + (backwardsDests * (isKing > 0));
+
+            uint32_t emptyDests = ~branchedBoard.pieces[0] & ~branchedBoard.pieces[1];
+
+            uint32_t validDests = possibleDests & emptyDests;
+
+            uint32_t dest = partialMove[i+1].getBit();
+
+            bool isValidJumpDest = 
+                (validDests
+                & dest)
+                > 0;
 
             bool hasValidTarget = (getJumpedSq(partialMove[i], partialMove[i+1]).getBit()
-                & pieces[(activePlayer+1)&1])
+                & branchedBoard.pieces[(activePlayer+1)&1])
                 > 0;
 
             isValidJump &= isValidJumpDest && hasValidTarget;
@@ -243,30 +262,41 @@ class Board {
     }
 
     void doMove (Square start, Square end) {
+        //sets new pose to old pose
         pieces[activePlayer] 
                 = pieces[activePlayer] 
-                 | (end.getBit() * ((pieces[activePlayer] & start.getBit()) > 0)); //sets new pose to old pose
+                 | (end.getBit() * ((pieces[activePlayer] & start.getBit()) > 0)); 
+                 
+            stringRep = toString();
             
             //Create king in new pose if...
             kings = kings | (end.getBit() * 
                                 (((kings & start.getBit()) //...old pose is a king, or
                                 | (end.getBit() & PROMOTION_SQUARES)) > 0));//..if destination square is a promotion
+                                
+            stringRep = toString();
 
             pieces[activePlayer] = ~(~pieces[activePlayer] | start.getBit()); //sets old pose to 0
+            
+            stringRep = toString();
             kings = ~(~kings | start.getBit()); 
+            
+            stringRep = toString();
 
             //remove jumped piece. If not a jump, removes opponent piece from destination square.
             pieces[(activePlayer+1)&1] = ~(~pieces[(activePlayer+1)&1] | getJumpedSq(start, end).getBit());
+
+            stringRep = toString();
     }
 
     Board branch(std::vector<Square> move) {
-        Board branchedBoard(pieces[WHITE], pieces[BLACK], kings);
+        Board branchedBoard(pieces[WHITE], pieces[BLACK], kings, activePlayer);
         branchedBoard.doMove(move);
         return branchedBoard;
     }
 
     Board branch() {
-        Board branchedBoard(pieces[WHITE], pieces[BLACK], kings);
+        Board branchedBoard(pieces[WHITE], pieces[BLACK], kings, activePlayer);
         return branchedBoard;
     }
 
@@ -284,7 +314,7 @@ int gameLoop() {
     std::vector<Square> userMove;
     
     while (!board.gameOver()) {
-        board.print();
+        std::cout << board.toString();
         in = "";
         userMove.clear();
 
@@ -303,11 +333,11 @@ int gameLoop() {
         while (!board.isValidPartialMove(userMove)) {
             std::cout << "Pick a valid destination: ";
             std::cin >> in;
-            userMove.assign(1, Square::fromStr(in));
+            userMove[1] = Square::fromStr(in);
         }
 
         while (!board.isValidMove(userMove)) {
-            board.branch(userMove).print();
+            std::cout << board.branch(userMove).toString();
             std::cout << "Jump! Pick another destination: ";
             std::cin >> in;
             userMove.emplace_back(Square::fromStr(in));
@@ -315,7 +345,7 @@ int gameLoop() {
             while (!board.isValidPartialMove(userMove)) {
                 std::cout << "Pick a valid destination: ";
                 std::cin >> in;
-                userMove.assign(userMove.size()-1, Square::fromStr(in));
+                userMove[userMove.size()-1] = Square::fromStr(in);
             }
         }
         board.doMove(userMove);
