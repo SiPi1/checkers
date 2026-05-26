@@ -6,7 +6,31 @@
 #define WHITE 0
 #define BLACK 1
 
-#define PROMOTION_SQUARES (1<<4)-1 + ~((1U<<28)-1U)
+#define FIRST_ROW ((1U<<4)-1)
+#define LAST_ROW (~((1U<<28)-1U))
+#define PROMOTION_SQUARES (FIRST_ROW + LAST_ROW)
+
+#define EVEN_ROWS (FIRST_ROW + (FIRST_ROW<<8) + (FIRST_ROW<<16) + (FIRST_ROW<<24))
+#define ODD_ROWS (~EVEN_ROWS)
+
+#define LEFT_EDGE (1U + (1U<<8) + (1U<<16) + (1U<<24))
+#define RIGHT_EDGE (LEFT_EDGE<<7)
+
+uint32_t transableBits(uint32_t bit, bool left, bool down) {
+    return bit & ~(RIGHT_EDGE>>(left*7)) & ~(FIRST_ROW<<(down*28));
+}
+
+uint32_t transformBits(uint32_t bit, bool left, bool down) {
+    uint32_t transableBits = bit & ~(RIGHT_EDGE>>(left*7)) & ~(FIRST_ROW<<(down*28));
+    return ((transableBits & EVEN_ROWS)
+            <<  (4*(down))//modify vertical direction of jump (down the board)
+            >> (4 + left)//evaluate horizontal direction of jump (up the board)
+            <<  (4*(down)))//finish vertical correction (to not overflow)
+        + ((transableBits & ODD_ROWS)
+            <<  (4*(down))
+            >> (3 + left)
+            <<  (4*(down)));
+}
 
 class Square {
   public:
@@ -51,10 +75,11 @@ class Square {
 
     Square transform(bool left, bool down) {
         return Square::fromBit(
-            getBit() 
-            <<  (4*(down))//modify vertical direction of jump (down the board)
-            >> (3 + left + ((row+1)&1))//evaluate horizontal direction of jump (up the board)
-            <<  (4*(down)));//finish vertical correction (to not overflow)
+            transformBits(
+                getBit(),
+                left,
+                down
+            ));
 
     }
 };
@@ -117,18 +142,22 @@ class Board {
         //if the move is a valid slide, return true.
         if (partialMove.size() < 2) return false;
 
-        bool isValidSlide = (((partialMove[0]
-                        .transform(true, activePlayer == WHITE)
-                        .getBit() 
-                    + partialMove[0]
-                        .transform(false, activePlayer == WHITE)
-                        .getBit())
-                + ((partialMove[0]
-                        .transform(true, activePlayer != WHITE)
-                        .getBit() 
-                    + partialMove[0]
-                        .transform(false, activePlayer != WHITE)
-                        .getBit())
+        bool isValidSlide = (((transformBits(
+                        partialMove[0].getBit(),
+                        true, 
+                        activePlayer == WHITE) 
+                    + transformBits(
+                        partialMove[0].getBit(),
+                        false, 
+                        activePlayer == WHITE))
+                + ((transformBits(
+                        partialMove[0].getBit(),
+                        true, 
+                        activePlayer != WHITE) 
+                    + transformBits(
+                        partialMove[0].getBit(),
+                        false, 
+                        activePlayer != WHITE))
                     * ((partialMove[0].getBit() & kings) > 0)))
             & ~pieces[0]
             & ~pieces[1]
@@ -140,27 +169,43 @@ class Board {
 
         for (int i = 0; i < partialMove.size() - 1; i++) {
 
-
-            //RETURNS FALSE IN MOST RECENT GAME -- REFACTOR AND DEBUG
             //after a6 b5, d3 c4, b5 d3, b3 a4, e6 d5, e2 c4 e6, g6 h5, f3 e4, b7 a6, h3 g4, f7    d5    f3, d1 e2, f3 d1 b3
 
-            uint32_t forwardDests = (partialMove[i]
-                        .transform(true, activePlayer == WHITE)
-                        .transform(true, activePlayer == WHITE)
-                        .getBit() 
-                    + partialMove[i]
-                        .transform(false, activePlayer == WHITE)
-                        .transform(false, activePlayer == WHITE)
-                        .getBit());
+            uint32_t forwardDests = (
+                    transformBits(
+                        transformBits(
+                            partialMove[i].getBit(),
+                            true, 
+                            activePlayer == WHITE),
+                        true,
+                        activePlayer == WHITE) 
+                    + 
+                    transformBits(
+                        transformBits(
+                            partialMove[i].getBit(),
+                            false, 
+                            activePlayer == WHITE),
+                        false,
+                        activePlayer == WHITE)
+                    );
 
-            uint32_t backwardsDests = (partialMove[i]
-                        .transform(true, activePlayer != WHITE)
-                        .transform(true, activePlayer != WHITE)
-                        .getBit() 
-                    + partialMove[i]
-                        .transform(false, activePlayer != WHITE)
-                        .transform(false, activePlayer != WHITE)
-                        .getBit());
+            uint32_t backwardsDests = (
+                    transformBits(
+                        transformBits(
+                            partialMove[i].getBit(),
+                            true, 
+                            activePlayer != WHITE),
+                        true,
+                        activePlayer != WHITE) 
+                    + 
+                    transformBits(
+                        transformBits(
+                            partialMove[i].getBit(),
+                            false, 
+                            activePlayer != WHITE),
+                        false,
+                        activePlayer != WHITE)
+                    );
 
             uint32_t isKing = (partialMove[i].getBit() & branchedBoard.kings);
 
@@ -201,33 +246,41 @@ class Board {
 
         bool canJumpLeft = 
             //destination is empty
-                (lastEnd
-                    .transform(true, activePlayer == WHITE)
-                    .transform(true, activePlayer == WHITE)
-                    .getBit() 
+                (transformBits(
+                    transformBits(
+                        lastEnd.getBit(),
+                        true,
+                        activePlayer == WHITE),
+                    true,
+                    activePlayer == WHITE) 
                 & ~branchedBoard.pieces[0] 
                 & ~branchedBoard.pieces[1])
                 > 0
             && // has jumpable piece
-                (lastEnd
-                    .transform(true, activePlayer == WHITE)
-                    .getBit() 
+                (transformBits(
+                    lastEnd.getBit(),
+                    true,
+                    activePlayer == WHITE) 
                 & branchedBoard.pieces[(activePlayer+1)&1])
                 > 0;
 
         bool canJumpRight = 
             //destination is empty
-                (lastEnd
-                    .transform(false, activePlayer == WHITE)
-                    .transform(false, activePlayer == WHITE)
-                    .getBit() 
+                (transformBits(
+                    transformBits(
+                        lastEnd.getBit(),
+                        false,
+                        activePlayer == WHITE),
+                    false,
+                    activePlayer == WHITE) 
                 & ~branchedBoard.pieces[0] 
                 & ~branchedBoard.pieces[1])
                 > 0
             && // has jumpable piece
-                (lastEnd
-                    .transform(false, activePlayer == WHITE)
-                    .getBit() 
+                (transformBits(
+                    lastEnd.getBit(),
+                    false,
+                    activePlayer == WHITE) 
                 & branchedBoard.pieces[(activePlayer+1)&1])
                 > 0;
 
@@ -235,17 +288,21 @@ class Board {
             // is king
             ((lastEnd.getBit() & branchedBoard.kings) > 0)
             && // destination is empty
-                (lastEnd
-                    .transform(true, activePlayer != WHITE)
-                    .transform(true, activePlayer != WHITE)
-                    .getBit() 
+                (transformBits(
+                    transformBits(
+                        lastEnd.getBit(),
+                        true,
+                        activePlayer != WHITE),
+                    true,
+                    activePlayer != WHITE) 
                 & ~branchedBoard.pieces[0] 
                 & ~branchedBoard.pieces[1])
                 > 0
             && // has jumpable piece
-                (lastEnd
-                    .transform(true, activePlayer != WHITE)
-                    .getBit() 
+                (transformBits(
+                    lastEnd.getBit(),
+                    true,
+                    activePlayer != WHITE) 
                 & branchedBoard.pieces[(activePlayer+1)&1])
                 > 0;
 
@@ -253,17 +310,21 @@ class Board {
             // is king
             ((lastEnd.getBit() & branchedBoard.kings) > 0)
             && // destination is empty
-                (lastEnd
-                    .transform(false, activePlayer != WHITE)
-                    .transform(false, activePlayer != WHITE)
-                    .getBit() 
+                (transformBits(
+                    transformBits(
+                        lastEnd.getBit(),
+                        false,
+                        activePlayer != WHITE),
+                    false,
+                    activePlayer != WHITE) 
                 & ~branchedBoard.pieces[0] 
                 & ~branchedBoard.pieces[1])
                 > 0
             && // has jumpable piece
-                (lastEnd
-                    .transform(false, activePlayer != WHITE)
-                    .getBit() 
+                (transformBits(
+                    lastEnd.getBit(),
+                    false,
+                    activePlayer != WHITE) 
                 & branchedBoard.pieces[(activePlayer+1)&1])
                 > 0;
 
@@ -381,10 +442,27 @@ int gameLoop() {
         }
         board.doMove(userMove);
     }
-    std::cout << "\n\n|---------------------------|\n"
-              << "|    GAME OVER: " << (board.toMove() == WHITE ? "O" : "X") << " WINS    |" 
+    std::cout << board.toString()
+              << "\n\n|---------------------------|\n"
+              << "|     GAME OVER: " << (board.toMove() == WHITE ? "O" : "X") << " WINS     |" 
               << "\n|---------------------------|\n";
     return 0;
+}
+
+void transformUnitTesting() {
+    for (uint32_t i = 1 + (1<<4); i > i<<1; i = i<<1) {
+        std::cout 
+            << "-------LEFT UP-------"
+            << Board::fromData(i, transformBits(i, true, false), transableBits(i, true, false), 0).toString()
+            << "-------RIGHT UP------"
+            << Board::fromData(i, transformBits(i, false, false), transableBits(i, false, false), 0).toString()
+            << "------LEFT DOWN------"
+            << Board::fromData(i, transformBits(i, true, true), transableBits(i, true, true), 0).toString()
+            << "------RIGHT DOWN-----"
+            << Board::fromData(i, transformBits(i, false, true), transableBits(i, false, true), 0).toString()
+            << "---------------------------------";
+            std::cout << '\n';
+    }
 }
     
 int main() {
