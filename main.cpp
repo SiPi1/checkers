@@ -16,9 +16,8 @@
 #define LEFT_EDGE (1U + (1U<<8) + (1U<<16) + (1U<<24))
 #define RIGHT_EDGE (LEFT_EDGE<<7)
 
-uint32_t transableBits(uint32_t bit, bool left, bool down) {
-    return bit & ~(RIGHT_EDGE>>(left*7)) & ~(FIRST_ROW<<(down*28));
-}
+// TODO: write 'input' function. Takes in a list of possible inputs and waits for one. If possible inputs are 1, takes in an input to nowhere.
+// TODO: Consider replacing addition with or operators? Comes into play in finding moveable pieces, but might also come up elsewhere
 
 uint32_t transformBits(uint32_t bit, bool left, bool down) {
     uint32_t transableBits = bit & ~(RIGHT_EDGE>>(left*7)) & ~(FIRST_ROW<<(down*28));
@@ -66,6 +65,22 @@ class Square {
         return square;
     }
 
+    static std::vector<Square> fromBits(uint32_t board) {
+        std::vector<Square> squares;
+        int r = 0;
+        int c = 0;
+
+        while (board != 0) {
+            if (board&1 == 1) squares.emplace_back(fromCoords(r, c));
+            c++;
+            if (c == 4) {
+                c = 0;
+                r++;
+            }
+        }
+        return squares;
+    }
+
     static Square fromCoords(int row, int col) {
         Square square;
         square.row = row;
@@ -103,7 +118,7 @@ class Board {
         return Board(white, black, kings, activePlayer);
     }
 
-    std::string toString() {
+    std::string toString(uint32_t highlight) {
         uint32_t tempWhite = pieces[WHITE];
         uint32_t tempBlack = pieces[BLACK];
         uint32_t tempKings = kings;
@@ -121,12 +136,15 @@ class Board {
                         + ('x' * (tempWhite&1)) //if current white bit, print white piece
                         + ((('A' - 'a') * (tempKings&1))) //if current bit is a king, capitalize
                         + (' ' * ((~tempBlack)&(~tempWhite)&1))); //else, print nothing
-                str += ((i & 1) && j==3 ? "" : "  -  ");
+                str += highlight&1 ? "!" : " ";
+                str += ((i & 1) && j==3 ? "" : " -  ");
 
                 //advance bits
                 tempWhite = tempWhite>>1;
                 tempBlack = tempBlack>>1;
                 tempKings = tempKings>>1;
+                highlight = highlight>>1;
+
             }
         }
         
@@ -134,8 +152,99 @@ class Board {
         return str;
     }
 
+    std::string toString() {
+        return toString(0);
+    }
+
+    uint32_t getMoveablePieces() {
+        // first, find pieces that can jump.
+        uint32_t emptySquares = ~pieces[0] & ~pieces[1];
+
+        //filters active pieces thru empty squares bitboard shifted in the opposite direction of a legal jump
+        uint32_t piecesWithJumps
+
+        //left jumps
+         = (pieces[activePlayer]
+            & transformBits(
+                transformBits(
+                    emptySquares,
+                    false,
+                    activePlayer != WHITE)
+                //filters thru opponent pieces to find valid targets. Saves one transform operation.
+                & pieces[(activePlayer+1)&1],
+                false,
+                activePlayer != WHITE))
+
+            //right jumps
+            | (pieces[activePlayer]
+            & transformBits(
+                transformBits(
+                    emptySquares,
+                    true,
+                    activePlayer != WHITE
+                )
+                & pieces[(activePlayer+1)&1],
+                true,
+                activePlayer != WHITE));
+
+        uint32_t kingsWithJumps
+        //left jumps
+         = (pieces[activePlayer] & kings
+            & transformBits(
+                transformBits(
+                    emptySquares,
+                    false,
+                    activePlayer == WHITE)
+                & pieces[(activePlayer+1)&1],
+                false,
+                activePlayer == WHITE))
+        //right jumps
+        | (pieces[activePlayer] & kings
+            & transformBits(
+                transformBits(
+                    emptySquares,
+                    true,
+                    activePlayer == WHITE)
+                & pieces[(activePlayer+1)&1],
+                true,
+                activePlayer == WHITE));
+
+        if (piecesWithJumps | kingsWithJumps > 0) return piecesWithJumps | kingsWithJumps;
+
+        uint32_t piecesWithSlides
+        = pieces[activePlayer]
+
+            & (transformBits(
+                emptySquares,
+                false,
+                activePlayer != WHITE)
+            | transformBits(
+                emptySquares,
+                true,
+                activePlayer != WHITE));
+
+        uint32_t kingsWithSlides
+        = pieces[activePlayer]
+            & kings
+            & (transformBits(
+                emptySquares,
+                false,
+                activePlayer == WHITE)
+            | transformBits(
+                emptySquares,
+                true,
+                activePlayer == WHITE));
+
+
+        return piecesWithSlides | kingsWithSlides;
+    }
+
+    uint32_t getMoves(Square piece) {
+        return piece.getBit();
+    }
+
     bool isValidStart(Square square) {
-        return (pieces[activePlayer] & square.getBit()) > 0;
+        return (getMoveablePieces() & square.getBit()) > 0;
     }
 
     bool isValidPartialMove(std::vector<Square> partialMove) {
@@ -168,8 +277,6 @@ class Board {
         bool isValidJump = true;
 
         for (int i = 0; i < partialMove.size() - 1; i++) {
-
-            //after a6 b5, d3 c4, b5 d3, b3 a4, e6 d5, e2 c4 e6, g6 h5, f3 e4, b7 a6, h3 g4, f7    d5    f3, d1 e2, f3 d1 b3
 
             uint32_t forwardDests = (
                     transformBits(
@@ -393,10 +500,22 @@ class Board {
     }
 
     bool gameOver() {
-        return pieces[activePlayer] == 0; // || moves().size() == 0;
+        return getMoveablePieces() == 0;
     }
 
     int toMove() {return activePlayer;}
+
+    int evaluate() {
+
+    }
+
+    int evaluate(int depth) {
+
+    }
+
+    std::vector<Square> findBestMove(int depth) {
+
+    }
 
 };
 
@@ -406,7 +525,7 @@ int gameLoop() {
     std::vector<Square> userMove;
     
     while (!board.gameOver()) {
-        std::cout << board.toString();
+        std::cout << board.toString(board.getMoveablePieces());
         in = "";
         userMove.clear();
 
@@ -447,22 +566,6 @@ int gameLoop() {
               << "|     GAME OVER: " << (board.toMove() == WHITE ? "O" : "X") << " WINS     |" 
               << "\n|---------------------------|\n";
     return 0;
-}
-
-void transformUnitTesting() {
-    for (uint32_t i = 1 + (1<<4); i > i<<1; i = i<<1) {
-        std::cout 
-            << "-------LEFT UP-------"
-            << Board::fromData(i, transformBits(i, true, false), transableBits(i, true, false), 0).toString()
-            << "-------RIGHT UP------"
-            << Board::fromData(i, transformBits(i, false, false), transableBits(i, false, false), 0).toString()
-            << "------LEFT DOWN------"
-            << Board::fromData(i, transformBits(i, true, true), transableBits(i, true, true), 0).toString()
-            << "------RIGHT DOWN-----"
-            << Board::fromData(i, transformBits(i, false, true), transableBits(i, false, true), 0).toString()
-            << "---------------------------------";
-            std::cout << '\n';
-    }
 }
     
 int main() {
