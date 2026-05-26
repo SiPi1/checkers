@@ -103,7 +103,6 @@ class Board {
     uint32_t pieces[2] = {(1<<12)-1, (4293918720U)};//trust ig - used to be ~((1<<20)-1) but gnu got mad
     uint32_t kings = 0;
     int activePlayer = WHITE;
-    std::string stringRep = "";
 
     public:
     Board() { };
@@ -156,7 +155,7 @@ class Board {
         return toString(0);
     }
 
-    uint32_t getMoveablePieces() {
+    uint32_t getJumps() {
         // first, find pieces that can jump.
         uint32_t emptySquares = ~pieces[0] & ~pieces[1];
 
@@ -208,8 +207,12 @@ class Board {
                 & pieces[(activePlayer+1)&1],
                 true,
                 activePlayer == WHITE));
+        
+        return piecesWithJumps | kingsWithJumps;
+    }
 
-        if (piecesWithJumps | kingsWithJumps > 0) return piecesWithJumps | kingsWithJumps;
+    uint32_t getSlides() {
+        uint32_t emptySquares = ~pieces[0] & ~pieces[1];
 
         uint32_t piecesWithSlides
         = pieces[activePlayer]
@@ -235,11 +238,26 @@ class Board {
                 true,
                 activePlayer == WHITE));
 
-
         return piecesWithSlides | kingsWithSlides;
     }
 
+    uint32_t getMoveablePieces() {
+
+        uint32_t jumps = getJumps();
+        if (jumps > 0) return jumps;
+        return getSlides();
+    }
+
+    //maybe write - if it comes up later
     uint32_t getMoves(Square piece) {
+        if (getJumps() > 0) {
+            //left jump
+            //right jump
+            //back jumps
+        }
+        //left slide
+        //right slide
+        //back slides
         return piece.getBit();
     }
 
@@ -465,27 +483,20 @@ class Board {
         pieces[activePlayer] 
                 = pieces[activePlayer] 
                  | (end.getBit() * ((pieces[activePlayer] & start.getBit()) > 0)); 
-                 
-            stringRep = toString();
             
             //Create king in new pose if...
             kings = kings | (end.getBit() * 
                                 (((kings & start.getBit()) //...old pose is a king, or
                                 | (end.getBit() & PROMOTION_SQUARES)) > 0));//..if destination square is a promotion
                                 
-            stringRep = toString();
 
             pieces[activePlayer] = ~(~pieces[activePlayer] | start.getBit()); //sets old pose to 0
             
-            stringRep = toString();
             kings = ~(~kings | start.getBit()); 
-            
-            stringRep = toString();
 
             //remove jumped piece. If not a jump, removes opponent piece from destination square.
             pieces[(activePlayer+1)&1] = ~(~pieces[(activePlayer+1)&1] | getJumpedSq(start, end).getBit());
 
-            stringRep = toString();
     }
 
     Board branch(std::vector<Square> move) {
