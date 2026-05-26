@@ -199,44 +199,75 @@ class Board {
 
         Board branchedBoard = branch(move);
 
-        bool hasValidJumpDests = (((lastEnd
-                        .transform(true, activePlayer == WHITE)
-                        .transform(true, activePlayer == WHITE)
-                        .getBit() 
-                    + lastEnd
-                        .transform(false, activePlayer == WHITE)
-                        .transform(false, activePlayer == WHITE)
-                        .getBit())
-                + ((lastEnd
-                        .transform(true, activePlayer != WHITE)
-                        .transform(true, activePlayer != WHITE)
-                        .getBit() 
-                    + lastEnd
-                        .transform(false, activePlayer != WHITE)
-                        .transform(false, activePlayer != WHITE)
-                        .getBit())
-                    * ((lastEnd.getBit() & branchedBoard.kings) > 0)))
-            & ~branchedBoard.pieces[0] 
-            & ~branchedBoard.pieces[1])
-            > 0;
+        bool canJumpLeft = 
+            //destination is empty
+                (lastEnd
+                    .transform(true, activePlayer == WHITE)
+                    .transform(true, activePlayer == WHITE)
+                    .getBit() 
+                & ~branchedBoard.pieces[0] 
+                & ~branchedBoard.pieces[1])
+                > 0
+            && // has jumpable piece
+                (lastEnd
+                    .transform(true, activePlayer == WHITE)
+                    .getBit() 
+                & branchedBoard.pieces[(activePlayer+1)&1])
+                > 0;
 
-        bool hasValidPiecesToJump = (((lastEnd
-                        .transform(true, activePlayer == WHITE)
-                        .getBit() 
-                    + lastEnd
-                        .transform(false, activePlayer == WHITE)
-                        .getBit())
-                + ((lastEnd
-                        .transform(true, activePlayer != WHITE)
-                        .getBit() 
-                    + lastEnd
-                        .transform(false, activePlayer != WHITE)
-                        .getBit())
-                    * ((lastEnd.getBit() & branchedBoard.kings) > 0)))
-            & branchedBoard.pieces[(activePlayer+1)&1])
-            > 0;
+        bool canJumpRight = 
+            //destination is empty
+                (lastEnd
+                    .transform(false, activePlayer == WHITE)
+                    .transform(false, activePlayer == WHITE)
+                    .getBit() 
+                & ~branchedBoard.pieces[0] 
+                & ~branchedBoard.pieces[1])
+                > 0
+            && // has jumpable piece
+                (lastEnd
+                    .transform(false, activePlayer == WHITE)
+                    .getBit() 
+                & branchedBoard.pieces[(activePlayer+1)&1])
+                > 0;
 
-        return !(hasValidJumpDests && hasValidPiecesToJump) && isValidPartialMove(move);
+        bool canJumpBackLeft = 
+            // is king
+            ((lastEnd.getBit() & branchedBoard.kings) > 0)
+            && // destination is empty
+                (lastEnd
+                    .transform(true, activePlayer != WHITE)
+                    .transform(true, activePlayer != WHITE)
+                    .getBit() 
+                & ~branchedBoard.pieces[0] 
+                & ~branchedBoard.pieces[1])
+                > 0
+            && // has jumpable piece
+                (lastEnd
+                    .transform(true, activePlayer != WHITE)
+                    .getBit() 
+                & branchedBoard.pieces[(activePlayer+1)&1])
+                > 0;
+
+        bool canJumpBackRight =
+            // is king
+            ((lastEnd.getBit() & branchedBoard.kings) > 0)
+            && // destination is empty
+                (lastEnd
+                    .transform(false, activePlayer != WHITE)
+                    .transform(false, activePlayer != WHITE)
+                    .getBit() 
+                & ~branchedBoard.pieces[0] 
+                & ~branchedBoard.pieces[1])
+                > 0
+            && // has jumpable piece
+                (lastEnd
+                    .transform(false, activePlayer != WHITE)
+                    .getBit() 
+                & branchedBoard.pieces[(activePlayer+1)&1])
+                > 0;
+
+        return !(canJumpLeft || canJumpRight || canJumpBackLeft || canJumpBackRight) && isValidPartialMove(move);
     }
 
     static bool isJump(Square start, Square end) {
