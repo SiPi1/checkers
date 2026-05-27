@@ -383,7 +383,7 @@ class Board {
         std::vector<std::vector<Square>> moves;
         uint32_t emptySquares = ~pieces[0] & ~pieces[1];
 
-        
+
         uint32_t jumpFL
          = transformBits(
             transformBits(
@@ -397,11 +397,17 @@ class Board {
 
         if (jumpFL > 0) {
             Square dest = Square::fromBit(jumpFL);
-            
-            for (std::vector<Square> cont : branch(piece, dest).getJumps(dest)) {
-                cont.insert(cont.begin(), piece);
-                moves.emplace_back(cont);
+            std::vector<std::vector<Square>> branchedJumps = branch(piece, dest).getJumps(dest);
+            if (branchedJumps.size() == 0) {
+                std::vector<Square> noExt({piece, dest});
+                moves.emplace_back(noExt);
             }
+
+            else 
+                for (std::vector<Square> cont : branchedJumps) {
+                    cont.insert(cont.begin(), piece);
+                    moves.emplace_back(cont);
+                }
         }
 
         uint32_t jumpFR
@@ -417,11 +423,17 @@ class Board {
 
         if (jumpFR > 0) {
             Square dest = Square::fromBit(jumpFR);
-            
-            for (std::vector<Square> cont : branch(piece, dest).getJumps(dest)) {
-                cont.insert(cont.begin(), piece);
-                moves.emplace_back(cont);
+            std::vector<std::vector<Square>> branchedJumps = branch(piece, dest).getJumps(dest);
+            if (branchedJumps.size() == 0) {
+                std::vector<Square> noExt({piece, dest});
+                moves.emplace_back(noExt);
             }
+
+            else 
+                for (std::vector<Square> cont : branchedJumps) {
+                    cont.insert(cont.begin(), piece);
+                    moves.emplace_back(cont);
+                }
         }
 
         if ((piece.getBit() & kings) > 0) {
@@ -438,11 +450,17 @@ class Board {
 
             if (jumpBL > 0) {
                 Square dest = Square::fromBit(jumpBL);
-                
-                for (std::vector<Square> cont : branch(piece, dest).getJumps(dest)) {
-                    cont.insert(cont.begin(), piece);
-                    moves.emplace_back(cont);
+                std::vector<std::vector<Square>> branchedJumps = branch(piece, dest).getJumps(dest);
+                if (branchedJumps.size() == 0) {
+                    std::vector<Square> noExt({piece, dest});
+                    moves.emplace_back(noExt);
                 }
+
+                else 
+                    for (std::vector<Square> cont : branchedJumps) {
+                        cont.insert(cont.begin(), piece);
+                        moves.emplace_back(cont);
+                    }
             }
 
             uint32_t jumpBR
@@ -458,11 +476,17 @@ class Board {
 
             if (jumpBR > 0) {
                 Square dest = Square::fromBit(jumpBR);
-                
-                for (std::vector<Square> cont : branch(piece, dest).getJumps(dest)) {
-                    cont.insert(cont.begin(), piece);
-                    moves.emplace_back(cont);
+                std::vector<std::vector<Square>> branchedJumps = branch(piece, dest).getJumps(dest);
+                if (branchedJumps.size() == 0) {
+                    std::vector<Square> noExt({piece, dest});
+                    moves.emplace_back(noExt);
                 }
+
+                else 
+                    for (std::vector<Square> cont : branchedJumps) {
+                        cont.insert(cont.begin(), piece);
+                        moves.emplace_back(cont);
+                    }
             }
         }
 
@@ -726,7 +750,7 @@ class Board {
             
             //Create king in new pose if...
             kings = kings | (end.getBit() * 
-                                (kings & start.getBit()));//...old pose is a king. Promotion happens outside of normal moving.
+                                ((kings & start.getBit()) > 0));//...old pose is a king. Promotion happens outside of normal moving.
                                 
 
             pieces[activePlayer] = ~(~pieces[activePlayer] | start.getBit()); //sets old pose to 0
@@ -821,9 +845,6 @@ int gameLoop() {
 
         std::cout 
             << (board.toMove() == WHITE ? "X" : "O") << " TO MOVE\n"
-            << "\nEVALUATION D1: " << board.evaluate(1)
-            << "\nEVALUATION D2: " << board.evaluate(2)
-            << "\nEVALUATION D3: " << board.evaluate(3)
             << "\nPick a piece to move: ";
         std::cin >> in;
         while (!board.isValidStart(Square::fromStr(in))) {
@@ -854,6 +875,15 @@ int gameLoop() {
             }
         }
         board.doMove(userMove);
+
+        //AND THE BOT MOVES!!!?
+        std::cout << board.toString(board.getMoveablePieces())
+            << (board.toMove() == WHITE ? "X" : "O") << " TO MOVE\n"
+            << "Survey says...\n";
+        std::vector<Square> botMove = board.findBestMove(5);
+        board.doMove(botMove);
+        std::cout << board.toString(botMove[0].getBit() + botMove[botMove.size()-1].getBit())
+            << "And back to our regularly scheduled programming...";
     }
     std::cout << board.toString()
               << "\n\n|---------------------------|\n"
