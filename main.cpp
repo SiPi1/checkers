@@ -321,6 +321,64 @@ class Board {
         return frontSlides | backSlides;
     }
 
+    std::vector<std::vector<Square>> getSlides(Square piece) {
+        std::vector<std::vector<Square>> moves;
+        uint32_t emptySquares = ~pieces[0] & ~pieces[1];
+
+        
+        uint32_t slideFL
+         = transformBits(
+            piece.getBit(),
+            true,
+            activePlayer == WHITE)
+        & emptySquares;
+
+        if (slideFL > 0) {
+            std::vector<Square> move({piece, Square::fromBit(slideFL)});
+            moves.emplace_back(move);
+        }
+
+        uint32_t slideFR
+         = transformBits(
+            piece.getBit(),
+            false,
+            activePlayer == WHITE)
+        & emptySquares;
+
+        if (slideFR > 0) {
+            std::vector<Square> move({piece, Square::fromBit(slideFR)});
+            moves.emplace_back(move);
+        }
+
+        if ((piece.getBit() & kings) > 0) {
+            uint32_t slideBL
+            = transformBits(
+                piece.getBit(),
+                true,
+                activePlayer != WHITE)
+            & emptySquares;
+
+            if (slideBL > 0) {
+                std::vector<Square> move({piece, Square::fromBit(slideBL)});
+                moves.emplace_back(move);
+            }
+
+            uint32_t slideBR
+            = transformBits(
+                piece.getBit(),
+                false,
+                activePlayer != WHITE)
+            & emptySquares;
+
+            if (slideBR > 0) {
+                std::vector<Square> move({piece, Square::fromBit(slideBR)});
+                moves.emplace_back(move);
+            }
+        }
+
+        return moves;
+    }
+
     std::vector<std::vector<Square>> getJumps(Square piece) {
         std::vector<std::vector<Square>> moves;
         uint32_t emptySquares = ~pieces[0] & ~pieces[1];
@@ -328,7 +386,11 @@ class Board {
         
         uint32_t jumpFL
          = transformBits(
-            piece.getBit(),
+            transformBits(
+                piece.getBit(),
+                true,
+                activePlayer == WHITE)
+            & pieces[(activePlayer+1)&1],
             true,
             activePlayer == WHITE)
         & emptySquares;
@@ -344,7 +406,11 @@ class Board {
 
         uint32_t jumpFR
          = transformBits(
-            piece.getBit(),
+            transformBits(
+                piece.getBit(),
+                false,
+                activePlayer == WHITE)
+            & pieces[(activePlayer+1)&1],
             false,
             activePlayer == WHITE)
         & emptySquares;
@@ -361,7 +427,11 @@ class Board {
         if ((piece.getBit() & kings) > 0) {
             uint32_t jumpBL
             = transformBits(
-                piece.getBit(),
+                transformBits(
+                    piece.getBit(),
+                    true,
+                    activePlayer != WHITE)
+                & pieces[(activePlayer+1)&1],
                 true,
                 activePlayer != WHITE)
             & emptySquares;
@@ -377,7 +447,11 @@ class Board {
 
             uint32_t jumpBR
             = transformBits(
-                piece.getBit(),
+                transformBits(
+                    piece.getBit(),
+                    false,
+                    activePlayer != WHITE)
+                & pieces[(activePlayer+1)&1],
                 false,
                 activePlayer != WHITE)
             & emptySquares;
@@ -393,80 +467,6 @@ class Board {
         }
 
         return moves;
-    }
-
-    std::vector<std::vector<Square>> getSlides(Square piece) {
-        std::vector<std::vector<Square>> moves;
-        uint32_t emptySquares = ~pieces[0] & ~pieces[1];
-
-        
-        uint32_t slideFL
-         = transformBits(
-            transformBits(
-                piece.getBit(),
-                true,
-                activePlayer == WHITE)
-            & pieces[(activePlayer+1)&1],
-            true,
-            activePlayer == WHITE)
-        & emptySquares;
-
-        if (slideFL > 0) {
-            std::vector<Square> move({piece, Square::fromBit(slideFL)});
-            moves.emplace_back(move);
-        }
-
-        uint32_t slideFR
-         = transformBits(
-            transformBits(
-                piece.getBit(),
-                false,
-                activePlayer == WHITE)
-            & pieces[(activePlayer+1)&1],
-            false,
-            activePlayer == WHITE)
-        & emptySquares;
-
-        if (slideFR > 0) {
-            std::vector<Square> move({piece, Square::fromBit(slideFR)});
-            moves.emplace_back(move);
-        }
-
-        if ((piece.getBit() & kings) > 0) {
-            uint32_t slideBL
-            = transformBits(
-                transformBits(
-                    piece.getBit(),
-                    true,
-                    activePlayer != WHITE)
-                & pieces[(activePlayer+1)&1],
-                true,
-                activePlayer != WHITE)
-            & emptySquares;
-
-            if (slideBL > 0) {
-                std::vector<Square> move({piece, Square::fromBit(slideBL)});
-                moves.emplace_back(move);
-            }
-
-            uint32_t slideBR
-            = transformBits(
-                transformBits(
-                    piece.getBit(),
-                    false,
-                    activePlayer != WHITE)
-                & pieces[(activePlayer+1)&1],
-                false,
-                activePlayer != WHITE)
-            & emptySquares;
-
-            if (slideBR > 0) {
-                std::vector<Square> move({piece, Square::fromBit(slideBR)});
-                moves.emplace_back(move);
-            }
-        }
-
-        return moves;
     }    
 
     std::vector<std::vector<Square>> getAllMoves() {
@@ -474,8 +474,8 @@ class Board {
         uint32_t jumps = getJumps();
         std::vector<std::vector<Square>> moves;
         if (jumps > 0)
-            for (square.row = 0; square.row < 9; square.row++) {
-                for (square.col = 0; square.col < 5; square.col++) {
+            for (square.row = 0; square.row < 8; square.row++) {
+                for (square.col = 0; square.col < 4; square.col++) {
                     if ((square.getBit() & jumps) > 0) {
                         std::vector<std::vector<Square>> toAdd = getJumps(square);
                         moves.insert(moves.end(), toAdd.begin(), toAdd.end());
@@ -485,8 +485,8 @@ class Board {
         
         else {
             uint32_t slides = getSlides();
-            for (square.row = 0; square.row < 9; square.row++) {
-                for (square.col = 0; square.col < 5; square.col++) {
+            for (square.row = 0; square.row < 8; square.row++) {
+                for (square.col = 0; square.col < 4; square.col++) {
                     if ((square.getBit() & slides) > 0) {
                         std::vector<std::vector<Square>> toAdd = getSlides(square);
                         moves.insert(moves.end(), toAdd.begin(), toAdd.end());
@@ -777,9 +777,9 @@ class Board {
             //kings
             + ((tempKings&1) * (1 - (2*(tempBlack&1))));
 
-            tempWhite>>1;
-            tempBlack>>1;
-            tempKings>>1;
+            tempWhite = tempWhite>>1;
+            tempBlack = tempBlack>>1;
+            tempKings = tempKings>>1;
         }
 
         return eval;
@@ -787,13 +787,18 @@ class Board {
 
     int evaluate(int depth) {
         if (depth <= 0) return evaluate();
-        else return branch(findBestMove(depth)).evaluate(depth-1);
+        else 
+            return 
+                branch(
+                    findBestMove(depth))
+                    .evaluate(depth-1);
     }
 
     std::vector<Square> findBestMove(int depth) {
-        std::vector<Square> bestMove;
-        int bestEval = -101;
-        for (std::vector<Square> move : getAllMoves()) {
+        std::vector<std::vector<Square>> allMoves = getAllMoves();
+        std::vector<Square> bestMove = allMoves[0];
+        int bestEval = branch(bestMove).evaluate(depth-1) * (1 - (2*(activePlayer == BLACK)));
+        for (std::vector<Square> move : allMoves) {
             if (branch(move).evaluate(depth-1) * (1 - (2*(activePlayer == BLACK))) > bestEval) {
                 bestEval = branch(move).evaluate(depth-1);
                 bestMove = move;
@@ -815,9 +820,11 @@ int gameLoop() {
         userMove.clear();
 
         std::cout 
-            << (board.toMove() == WHITE ? "X" : "O") << " TO MOVE. "
-            << "EVALUATION: " << board.evaluate(0)
-            << "Pick a piece to move: ";
+            << (board.toMove() == WHITE ? "X" : "O") << " TO MOVE\n"
+            << "\nEVALUATION D1: " << board.evaluate(1)
+            << "\nEVALUATION D2: " << board.evaluate(2)
+            << "\nEVALUATION D3: " << board.evaluate(3)
+            << "\nPick a piece to move: ";
         std::cin >> in;
         while (!board.isValidStart(Square::fromStr(in))) {
             std::cout << "Pick a moveable piece: ";
