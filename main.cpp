@@ -8,13 +8,16 @@
 
 #define FIRST_ROW ((1U<<4)-1)
 #define LAST_ROW (~((1U<<28)-1U))
-#define PROMOTION_SQUARES (FIRST_ROW + LAST_ROW)
+#define PROMOTION_SQUARES (FIRST_ROW | LAST_ROW)
 
 #define EVEN_ROWS (FIRST_ROW + (FIRST_ROW<<8) + (FIRST_ROW<<16) + (FIRST_ROW<<24))
 #define ODD_ROWS (~EVEN_ROWS)
 
 #define LEFT_EDGE (1U + (1U<<8) + (1U<<16) + (1U<<24))
 #define RIGHT_EDGE (LEFT_EDGE<<7)
+
+#define CENTRAL_SQS (~(FIRST_ROW | LAST_ROW | LEFT_EDGE | RIGHT_EDGE))
+#define CENTRALER_SQS
 
 // TODO: write 'input' function. Takes in a list of possible inputs and waits for one. If possible inputs are 1, takes in an input to nowhere.
 // TODO: Consider replacing addition with or operators? Comes into play in finding moveable pieces, but might also come up elsewhere
@@ -742,23 +745,24 @@ class Board {
         activePlayer = (activePlayer+1)&1;
     }
 
-    void doMove (Square start, Square end) {
+    void doMove(Square start, Square end) {
         //sets new pose to old pose
         pieces[activePlayer] 
                 = pieces[activePlayer] 
-                 | (end.getBit() * ((pieces[activePlayer] & start.getBit()) > 0)); 
+                 | (end.getBit() * ((pieces[activePlayer] & start.getBit()) > 0));                                 
+
+            pieces[activePlayer] = ~(~pieces[activePlayer] | start.getBit()); //sets old pose to 0
+            
+
+            //remove jumped piece. If not a jump, removes opponent piece from destination square.
+            pieces[(activePlayer+1)&1] = ~(~pieces[(activePlayer+1)&1] | getJumpedSq(start, end).getBit());
+            kings = ~(~kings | getJumpedSq(start, end).getBit());
             
             //Create king in new pose if...
             kings = kings | (end.getBit() * 
                                 ((kings & start.getBit()) > 0));//...old pose is a king. Promotion happens outside of normal moving.
-                                
-
-            pieces[activePlayer] = ~(~pieces[activePlayer] | start.getBit()); //sets old pose to 0
-            
             kings = ~(~kings | start.getBit()); 
 
-            //remove jumped piece. If not a jump, removes opponent piece from destination square.
-            pieces[(activePlayer+1)&1] = ~(~pieces[(activePlayer+1)&1] | getJumpedSq(start, end).getBit());
 
     }
 
@@ -786,31 +790,37 @@ class Board {
     int toMove() {return activePlayer;}
 
     //100 is white winning, -100 is black winning
-    int evaluate() {
+    double evaluate() {
         if (gameOver()) return 100 * (1 - (2 * (activePlayer == WHITE)));
 
-        int eval = 0;
+        int materialBalance = 0;
+        int totalPieces = 0;
+        int centralPieceBalance = 0;
         uint32_t tempWhite = pieces[0];
         uint32_t tempBlack = pieces[1];
-        uint32_t tempKings = kings;
+        uint32_t tempKings = kings & CENTRAL_SQS;
+        //only boosts king scores with activity. Rudimentary.
+        //there was a pos where the bot would js flop back n forth ig idk
 
         while ((tempWhite | tempBlack | tempKings) > 0) {
-            eval += 
+            materialBalance += 
             //pieces
             ((tempWhite&1) - (tempBlack&1))
             //kings
             + ((tempKings&1) * (1 - (2*(tempBlack&1))));
+
+            totalPieces += (tempWhite&1) + (tempBlack&1) + (tempKings&1);
 
             tempWhite = tempWhite>>1;
             tempBlack = tempBlack>>1;
             tempKings = tempKings>>1;
         }
 
-        return eval;
+        return materialBalance;
     }
 
-    int evaluate(int depth) {
-        if (depth <= 0) return evaluate();
+    double evaluate(int depth) {
+        if (depth <= 0 || gameOver()) return evaluate();
         else 
             return 
                 branch(
@@ -821,7 +831,7 @@ class Board {
     std::vector<Square> findBestMove(int depth) {
         std::vector<std::vector<Square>> allMoves = getAllMoves();
         std::vector<Square> bestMove = allMoves[0];
-        int bestEval = branch(bestMove).evaluate(depth-1) * (1 - (2*(activePlayer == BLACK)));
+        double bestEval = branch(bestMove).evaluate(depth-1) * (1 - (2*(activePlayer == BLACK)));
         for (std::vector<Square> move : allMoves) {
             if (branch(move).evaluate(depth-1) * (1 - (2*(activePlayer == BLACK))) > bestEval) {
                 bestEval = branch(move).evaluate(depth-1);
@@ -891,7 +901,28 @@ int gameLoop() {
               << "\n|---------------------------|\n";
     return 0;
 }
+
+int botvbot() {
+    Board board;
+    
+    while (!board.gameOver()) {
+        std::cout << "-----------------------------"
+            << board.toString(board.getMoveablePieces())
+            << (board.toMove() == WHITE ? "X" : "O") << " TO MOVE\n"
+            << "Thinking...\n";
+        std::vector<Square> botMove = board.findBestMove(5);
+        board.doMove(botMove);
+        std::cout << board.toString(botMove[0].getBit() + botMove[botMove.size()-1].getBit())
+            << "Move played!\n";
+    }
+    std::cout << board.toString()
+              << "\n\n|---------------------------|\n"
+              << "|     GAME OVER: " << (board.toMove() == WHITE ? "O" : "X") << " WINS     |" 
+              << "\n|---------------------------|\n";
+    return 0;
+}
+
     
 int main() {
-    gameLoop();
+    botvbot();
 }
