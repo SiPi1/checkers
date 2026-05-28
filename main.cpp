@@ -2,6 +2,9 @@
 #include <vector>
 #include <stdint.h>
 #include <string>
+#include <unordered_map>
+#include <random>
+
 
 #define WHITE 0
 #define BLACK 1
@@ -21,9 +24,18 @@
 
 // TODO: write 'input' function. Takes in a list of possible inputs and waits for one. If possible inputs are 1, takes in an input to nowhere.
 // TODO: Consider replacing addition with or operators? Comes into play in finding moveable pieces, but might also come up elsewhere
-
-
+class Board;
 const static int nibbleLookupTable[16] = {0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4};
+static std::unordered_map<uint32_t, int> hashTable;
+static std::unordered_map<int, Board> allSearchedPositions;
+
+void initializeHashTable() {
+    //initialize hash table. This constructor should only be called once.
+    srand(11101649);
+    for (uint32_t index = 0; index < (1<<16); index++) {
+        hashTable.insert({index, rand()});
+    }
+}
 
 uint32_t transformBits(uint32_t bit, bool left, bool down) {
     uint32_t transableBits = bit & ~(RIGHT_EDGE>>(left*7)) & ~(FIRST_ROW<<(down*28));
@@ -115,7 +127,7 @@ class Board {
     double evaluation;
     int depth = 0;
     
-    Board() { };
+    Board() {initializeHashTable();};
     Board(uint32_t white, uint32_t black, uint32_t kings, int activePlayer) {
         this->pieces[WHITE] = white;
         this->pieces[BLACK] = black;
@@ -163,6 +175,12 @@ class Board {
 
     std::string toString() {
         return toString(0);
+    }
+
+    int hash() {
+        return hashTable[pieces[0] & ((1<<16)-1)] ^ hashTable[pieces[0]>>16]
+            ^ hashTable[pieces[1] & ((1<<16)-1)] ^ hashTable[pieces[1]>>16]
+            ^ hashTable[kings & ((1<<16)-1)] ^ hashTable[kings>>16];
     }
 
     uint32_t getJumps() {
@@ -802,13 +820,6 @@ class Board {
         return branchedBoard;
     }
 
-    Board branchAndEval(std::vector<Square> move) {
-        Board branchedBoard(pieces[WHITE], pieces[BLACK], kings, activePlayer);
-        branchedBoard.doMove(move);
-        branchedBoard.evaluation = branchedBoard.evaluate();
-        return branchedBoard;
-    }
-
     bool gameOver() {
         return getMoveablePieces() == 0;
     }
@@ -896,11 +907,18 @@ class Board {
                 std::vector<std::vector<Square>> allMoves = getAllMoves();
                 for (std::vector<Square> move : allMoves) {
                     Board b = branch(move);
-                    b.evaluation = evalWeird();
+                    if (allSearchedPositions.count(b.hash()) == 0) {
+                        allSearchedPositions.insert({b.hash(), b});
+                        b.evaluation = evaluate();
+                    }
+                    else {
+                        b = allSearchedPositions[b.hash()];
+                    }
+
                     if (b.evaluation > maxEval) {
                         maxEval = b.evaluation;
                     }
-                    continuations.emplace_back(branchAndEval(move));
+                    continuations.emplace_back(b);
                 }
             }
             else {
@@ -932,11 +950,18 @@ class Board {
                 std::vector<std::vector<Square>> allMoves = getAllMoves();
                 for (std::vector<Square> move : allMoves) {
                     Board b = branch(move);
-                    b.evaluation = evalWeird();
+                    if (allSearchedPositions.count(b.hash()) == 0) {
+                        allSearchedPositions.insert({b.hash(), b});
+                        b.evaluation = evaluate();
+                    }
+                    else {
+                        b = allSearchedPositions[b.hash()];
+                    }
+
                     if (b.evaluation < minEval) {
                         minEval = b.evaluation;
                     }
-                    continuations.emplace_back(branchAndEval(move));
+                    continuations.emplace_back(b);
                 }
             }
             else {
@@ -1193,7 +1218,7 @@ int branchedvbranchless() {
                 << "Move played!\n";
         }
         else {
-            Board newBoard = board.findBestContinuation(board.depth == 0 ? 8 : 10);
+            Board newBoard = board.findBestContinuation(board.depth == 0 ? 6 : 8);
             std::cout << newBoard.toString(newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
                 << "Move played!\n";
             board = newBoard;
