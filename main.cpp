@@ -22,6 +22,9 @@
 // TODO: write 'input' function. Takes in a list of possible inputs and waits for one. If possible inputs are 1, takes in an input to nowhere.
 // TODO: Consider replacing addition with or operators? Comes into play in finding moveable pieces, but might also come up elsewhere
 
+
+const static int nibbleLookupTable[16] = {0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4};
+
 uint32_t transformBits(uint32_t bit, bool left, bool down) {
     uint32_t transableBits = bit & ~(RIGHT_EDGE>>(left*7)) & ~(FIRST_ROW<<(down*28));
     return ((transableBits & EVEN_ROWS)
@@ -846,15 +849,54 @@ class Board {
         return (materialBalance);// + (weightedDifference * (1 - (2*(materialBalance < 0))));
     }
 
+    
+
+    //+ is white winning, - is black winning
+    double evalWeird() {
+        if (gameOver()) return 1000000 * (1 - (2 * (activePlayer == WHITE)));
+
+        int materialBalance = 0;
+        // int totalPieces = 0;
+        int centralPieceBalance = 0;
+        uint32_t tempWhite = pieces[0];
+        uint32_t tempBlack = pieces[1];
+        uint32_t tempKings = kings & CENTRAL_SQS;
+
+        //only boosts king scores with activity. Rudimentary.
+        //there was a pos where the bot would js flop back n forth ig idk
+
+        while ((tempWhite | tempBlack | tempKings) > 0) {
+            materialBalance += 
+            //pieces
+            (nibbleLookupTable[tempWhite&15] - nibbleLookupTable[tempBlack&15])
+            //kings
+            + (nibbleLookupTable[tempWhite&kings&15] - nibbleLookupTable[tempBlack&kings&15]);
+
+            // totalPieces += (tempWhite&1) + (tempBlack&1) + (tempKings&1);
+
+            tempWhite = tempWhite>>4;
+            tempBlack = tempBlack>>4;
+            tempKings = tempKings>>4;
+        }
+
+        // double weightedDifference = (
+        //     (materialBalance != 0) 
+        //     * (pieces[0] - pieces[1]) 
+        //     * (1.0 - (2*(pieces[0] > pieces[1]))))
+        //     / (1U<<30);
+
+        return (materialBalance);//<<2) + (weightedDifference * (1 - (2*(materialBalance < 0))));
+    }
+
     double iterateMax(int depth, int alpha, int beta) {
-        if (gameOver()) return evaluation;
+        if (evaluation == 1000000 || evaluation == -1000000) return evaluation;
         while (this->depth < depth) {
             double maxEval = -100000000;
             if (this->depth == 0) {
                 std::vector<std::vector<Square>> allMoves = getAllMoves();
                 for (std::vector<Square> move : allMoves) {
                     Board b = branch(move);
-                    b.evaluation = evaluate();
+                    b.evaluation = evalWeird();
                     if (b.evaluation > maxEval) {
                         maxEval = b.evaluation;
                     }
@@ -890,7 +932,7 @@ class Board {
                 std::vector<std::vector<Square>> allMoves = getAllMoves();
                 for (std::vector<Square> move : allMoves) {
                     Board b = branch(move);
-                    b.evaluation = evaluate();
+                    b.evaluation = evalWeird();
                     if (b.evaluation < minEval) {
                         minEval = b.evaluation;
                     }
