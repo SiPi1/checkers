@@ -789,16 +789,17 @@ class Board {
 
     int toMove() {return activePlayer;}
 
-    //100 is white winning, -100 is black winning
+    //+ is white winning, - is black winning
     double evaluate() {
-        if (gameOver()) return 100 * (1 - (2 * (activePlayer == WHITE)));
+        if (gameOver()) return 1000000 * (1 - (2 * (activePlayer == WHITE)));
 
         int materialBalance = 0;
-        int totalPieces = 0;
+        // int totalPieces = 0;
         int centralPieceBalance = 0;
         uint32_t tempWhite = pieces[0];
         uint32_t tempBlack = pieces[1];
         uint32_t tempKings = kings & CENTRAL_SQS;
+
         //only boosts king scores with activity. Rudimentary.
         //there was a pos where the bot would js flop back n forth ig idk
 
@@ -809,38 +810,117 @@ class Board {
             //kings
             + ((tempKings&1) * (1 - (2*(tempBlack&1))));
 
-            totalPieces += (tempWhite&1) + (tempBlack&1) + (tempKings&1);
+            // totalPieces += (tempWhite&1) + (tempBlack&1) + (tempKings&1);
 
             tempWhite = tempWhite>>1;
             tempBlack = tempBlack>>1;
             tempKings = tempKings>>1;
         }
 
-        return materialBalance;
+        // double difference = (materialBalance != 0) * (pieces[0] - pieces[1]) * (1 - (2*(pieces[0] < pieces[1])));
+        // float weightedDifference = (difference / (1U<<31));
+
+        return (materialBalance);// + (weightedDifference * (1 - (2*(materialBalance < 0))));
     }
 
-    double evaluate(int depth) {
+    double miniMin(int depth, int bestFound[2]) {
+        if (depth <= 0 || gameOver()) return evaluate();
+        
+        std::vector<std::vector<Square>> allMoves = getAllMoves();
+        double bestEval = 1000000;
+
+        for (std::vector<Square> move : allMoves) {
+            double score = branch(move).miniMax(depth-1, bestFound);
+            if (score < bestEval) {
+                bestEval = score;
+                if (score < bestFound[BLACK]) {
+                    bestFound[BLACK] = score;
+                }
+            }
+            if (score > bestFound[WHITE]) {
+                return score;
+            }
+        }
+        return bestEval;
+    }
+
+    double miniMax(int depth, int bestFound[2]) {
+        if (depth <= 0 || gameOver()) return evaluate();
+        else {
+            std::vector<std::vector<Square>> allMoves = getAllMoves();
+            double bestEval = -1000000;
+
+            for (std::vector<Square> move : allMoves) {
+                double score = branch(move).miniMin(depth-1, bestFound);
+                if (score > bestEval) {
+                    bestEval = score;
+                    if (score > bestFound[WHITE]) {
+                        bestFound[WHITE] = score;
+                    }
+                }
+                if (score < bestFound[BLACK]) {
+                    return score;
+                }
+            }
+        return bestEval;
+        }
+    }
+
+    std::vector<Square> findBestMove(int depth) {
+        int bestFoundInits[2] = {-1000000, 1000000};
+        std::vector<std::vector<Square>> allMoves = getAllMoves();
+
+        std::vector<Square> bestMove = allMoves[0];
+        if (activePlayer == WHITE) {
+            double bestEval = -1000000;
+
+            for (std::vector<Square> move : allMoves) {
+                double score = branch(move).miniMin(depth-1, bestFoundInits);// * (1 - (2*(activePlayer == BLACK)));
+                if (score > bestEval) {
+                    bestEval = score;
+                    bestMove = move;
+                }
+            }
+            std::cout << "\nAB Eval: " << bestEval;
+        }
+        else {
+            double bestEval = 1000000;
+
+            for (std::vector<Square> move : allMoves) {
+                double score = branch(move).miniMax(depth-1, bestFoundInits);// * (1 - (2*(activePlayer == BLACK)));
+                if (score < bestEval) {
+                    bestEval = score;
+                    bestMove = move;
+                }
+            }
+            std::cout << "\nAB Eval: " << bestEval;
+        }
+
+        return bestMove;
+    }
+
+    double evalNoAB(int depth) {
         if (depth <= 0 || gameOver()) return evaluate();
         else 
             return 
                 branch(
-                    findBestMove(depth))
-                    .evaluate(depth-1);
+                    findBestMoveNoAB(depth))
+                    .evalNoAB(depth-1);
     }
 
-    std::vector<Square> findBestMove(int depth) {
+    std::vector<Square> findBestMoveNoAB(int depth) {
         std::vector<std::vector<Square>> allMoves = getAllMoves();
         std::vector<Square> bestMove = allMoves[0];
-        double bestEval = branch(bestMove).evaluate(depth-1) * (1 - (2*(activePlayer == BLACK)));
+        double bestEval = branch(bestMove).evalNoAB(depth-1) * (1 - (2*(activePlayer == BLACK)));
         for (std::vector<Square> move : allMoves) {
-            if (branch(move).evaluate(depth-1) * (1 - (2*(activePlayer == BLACK))) > bestEval) {
-                bestEval = branch(move).evaluate(depth-1);
+            double score = branch(move).evalNoAB(depth-1) * (1 - (2*(activePlayer == BLACK)));
+            if (score > bestEval) {
+                bestEval = score;
                 bestMove = move;
             }
         }
         return bestMove;
     }
-
 };
 
 int gameLoop() {
@@ -908,16 +988,16 @@ int botvbot() {
     while (!board.gameOver()) {
         std::cout << "-----------------------------"
             << board.toString(board.getMoveablePieces())
-            << (board.toMove() == WHITE ? "X" : "O") << " TO MOVE\n"
+            << (board.toMove() == WHITE ? "NO AB" : "NewAB") << " TO MOVE\n"
             << "Thinking...\n";
-        std::vector<Square> botMove = board.findBestMove(5);
+        std::vector<Square> botMove = board.toMove() == WHITE ? board.findBestMoveNoAB(5) : board.findBestMove(7);
         board.doMove(botMove);
         std::cout << board.toString(botMove[0].getBit() + botMove[botMove.size()-1].getBit())
             << "Move played!\n";
     }
     std::cout << board.toString()
               << "\n\n|---------------------------|\n"
-              << "|     GAME OVER: " << (board.toMove() == WHITE ? "O" : "X") << " WINS     |" 
+              << "|   GAME OVER: " << (board.toMove() == WHITE ? "NewAB" : "NO AB") << " WINS   |" 
               << "\n|---------------------------|\n";
     return 0;
 }
