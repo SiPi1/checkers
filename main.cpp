@@ -846,51 +846,107 @@ class Board {
         return (materialBalance);// + (weightedDifference * (1 - (2*(materialBalance < 0))));
     }
 
-    double iterate() {
-        double maxEval = 100000000 * (1-(2*(activePlayer==WHITE)));
-        if (depth == 0) {
-            std::vector<std::vector<Square>> allMoves = getAllMoves();
-            for (std::vector<Square> move : allMoves) {
-                Board b = branch(move);
-                b.evaluation = evaluate();
-                if ((b.evaluation > maxEval) ^ (activePlayer!=WHITE)) {
-                    maxEval = b.evaluation;
-                }
-                continuations.emplace_back(branchAndEval(move));
-            }
-        }
-        else {
-            for (int i = 0; i < continuations.size(); i++) {
-                double eval = continuations[i].iterate();
-                if (((eval) > maxEval) ^ (activePlayer!=WHITE)) {
-                    maxEval = eval;
+    double iterateMax(int depth, int alpha, int beta) {
+        if (gameOver()) return evaluation;
+        while (this->depth < depth) {
+            double maxEval = -100000000;
+            if (this->depth == 0) {
+                std::vector<std::vector<Square>> allMoves = getAllMoves();
+                for (std::vector<Square> move : allMoves) {
+                    Board b = branch(move);
+                    b.evaluation = evaluate();
+                    if (b.evaluation > maxEval) {
+                        maxEval = b.evaluation;
+                    }
+                    continuations.emplace_back(branchAndEval(move));
                 }
             }
+            else {
+                for (int i = 0; i < continuations.size(); i++) {
+                    double eval = continuations[i].iterateMin(depth-1, alpha, beta);
+                    if (eval > maxEval) {
+                        maxEval = eval;
+                        if (eval > alpha) {
+                            alpha = eval;
+                        }
+                    }
+                    if (eval >= beta) {
+                        i = continuations.size();
+                    }
+                }
+            }
+            //sort positions here?
+            this->depth++;
+            this->evaluation = maxEval;
         }
-        //sort positions here?
-        depth++;
-        this->evaluation = maxEval;
+        return this->evaluation;
+    }
 
-        return maxEval;
+    double iterateMin(int depth, int alpha, int beta) {
+        if (gameOver()) return evaluation;
+        while (this->depth < depth) {
+            double minEval = 100000000;
+            if (this->depth == 0) {
+                std::vector<std::vector<Square>> allMoves = getAllMoves();
+                for (std::vector<Square> move : allMoves) {
+                    Board b = branch(move);
+                    b.evaluation = evaluate();
+                    if (b.evaluation < minEval) {
+                        minEval = b.evaluation;
+                    }
+                    continuations.emplace_back(branchAndEval(move));
+                }
+            }
+            else {
+                for (int i = 0; i < continuations.size(); i++) {
+                    double eval = continuations[i].iterateMax(depth-1, alpha, beta);
+                    if (eval < minEval) {
+                        minEval = eval;
+                        if (eval < beta) {
+                            beta = eval;
+                        }
+                    }
+                    if (eval <= alpha) {
+                        i = continuations.size();
+                    }
+                }
+            }
+            //sort positions here?
+            this->depth++;
+            this->evaluation = minEval;
+        }
+        return this->evaluation;
     }
 
     Board findBestContinuation(int depth) {
-        while (this->depth < depth) {
-            iterate();
-        }
+        std::cout << "\nBranched Iterations: " << depth - this->depth;
 
-        double maxEval = 100000000 * (1-(2*(activePlayer==WHITE)));
+        if (activePlayer == WHITE) iterateMax(depth, -100000000, 100000000);
+        else iterateMin(depth, -100000000, 100000000);
+
         Board bestCont;
+        double bestEval = 100000000 * (1-(2*(activePlayer==WHITE)));
 
-        for (Board cont : continuations) {
-            double eval = cont.evaluation;
-            if (((eval) > maxEval) ^ (activePlayer!=WHITE)) {
-                maxEval = eval;
-                bestCont = cont;
+        if (activePlayer == WHITE) {
+            for (Board cont : continuations) {
+                double eval = cont.evaluation;
+                if (eval > bestEval) {
+                    bestEval = eval;
+                    bestCont = cont;
+                }
+            }
+        }
+        else {
+            for (Board cont : continuations) {
+                double eval = cont.evaluation;
+                if (eval < bestEval) {
+                    bestEval = eval;
+                    bestCont = cont;
+                }
             }
         }
         
-        std::cout << "\nBranched Eval: " << maxEval
+        std::cout << "\nBranched Eval: " << bestEval
                   << "\nBranched Depth: " << this->depth;
 
         return bestCont;
@@ -1085,18 +1141,17 @@ int branchedvbranchless() {
     
     while (!board.gameOver()) {
         std::cout << "-----------------------------\n"
-            //<< board.toString(board.getMoveablePieces())
             << (board.toMove() == WHITE ? "BRANCHLESS" : "BRANCHED") << " TO MOVE\n"
             << "Thinking...\n";
 
         if (board.toMove() == WHITE) {
-            std::vector<Square> botMove = botAB.findBestMove(5, board);
+            std::vector<Square> botMove = botAB.findBestMove(6, board);
             board = board.commitMove(botMove);
             std::cout << board.toString(botMove[0].getBit() + botMove[botMove.size()-1].getBit())
                 << "Move played!\n";
         }
         else {
-            Board newBoard = board.findBestContinuation(5);
+            Board newBoard = board.findBestContinuation(board.depth == 0 ? 8 : 10);
             std::cout << newBoard.toString(newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
                 << "Move played!\n";
             board = newBoard;
@@ -1104,7 +1159,7 @@ int branchedvbranchless() {
     }
     std::cout << board.toString()
               << "\n\n|---------------------------|\n"
-              << "|  GAME OVER: " << (board.toMove() == WHITE ? "BRANC" : "NO BRA") << " WINS   |" 
+              << "|  GAME OVER: " << (board.toMove() == WHITE ? "BRANCH" : "NO BRA") << " WINS   |" 
               << "\n|---------------------------|\n";
     return 0;
 }
