@@ -26,14 +26,15 @@
 // TODO: Consider replacing addition with or operators? Comes into play in finding moveable pieces, but might also come up elsewhere
 class Board;
 const static int nibbleLookupTable[16] = {0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4};
-static std::unordered_map<uint32_t, int> hashTable;
-static std::unordered_map<int, Board> allSearchedPositions;
+static std::unordered_map<uint32_t, uint64_t> hashTable;
+static std::hash<uint32_t> hasher;
+static std::unordered_map<uint64_t, Board> allSearchedPositions;
 
 void initializeHashTable() {
     //initialize hash table. This constructor should only be called once.
     srand(11101649);
     for (uint32_t index = 0; index < (1<<16); index++) {
-        hashTable.insert({index, rand()});
+        hashTable.insert({index, hasher(index)});
     }
 }
 
@@ -124,7 +125,7 @@ class Board {
     int activePlayer = WHITE;
 
     std::vector<Board> continuations;
-    double evaluation;
+    int evaluation;
     int depth = 0;
     
     Board() {initializeHashTable();};
@@ -177,10 +178,12 @@ class Board {
         return toString(0);
     }
 
-    int hash() {
-        return hashTable[pieces[0] & ((1<<16)-1)] ^ hashTable[pieces[0]>>16]
-            ^ hashTable[pieces[1] & ((1<<16)-1)] ^ hashTable[pieces[1]>>16]
-            ^ hashTable[kings & ((1<<16)-1)] ^ hashTable[kings>>16];
+    uint64_t hash() {
+        return (pieces[0] | (((uint64_t)pieces[1])<<31));// ^ hasher(kings);
+    }
+
+    bool isEquivalent(Board b) {
+        return (pieces[0] == b.pieces[0]) && (pieces[1] == b.pieces[1]) && (kings == b.kings);
     }
 
     uint32_t getJumps() {
@@ -827,7 +830,7 @@ class Board {
     int toMove() {return activePlayer;}
 
     //+ is white winning, - is black winning
-    double evaluate() {
+    int evaluate() {
         if (gameOver()) return 1000000 * (1 - (2 * (activePlayer == WHITE)));
 
         int materialBalance = 0;
@@ -912,7 +915,12 @@ class Board {
                         b.evaluation = evaluate();
                     }
                     else {
-                        b = allSearchedPositions[b.hash()];
+                        if (b.isEquivalent(allSearchedPositions[b.hash()]))
+                            b = allSearchedPositions[b.hash()];
+                        else {
+                            b.evaluation = evaluate();
+                            std::cout << "\nTRANSPOSE MISS: w:" << pieces[0] << " b:" << pieces[1] << " k: " << kings << " h:" << hash() << " hk:" << hasher(kings);
+                        }
                     }
 
                     if (b.evaluation > maxEval) {
@@ -955,7 +963,12 @@ class Board {
                         b.evaluation = evaluate();
                     }
                     else {
-                        b = allSearchedPositions[b.hash()];
+                        if (b.isEquivalent(allSearchedPositions[b.hash()]))
+                            b = allSearchedPositions[b.hash()];
+                        else {
+                            b.evaluation = evaluate();
+                            std::cout << "\nTRANSPOSE MISS: w:" << pieces[0] << " b:" << pieces[1] << " k: " << kings << " h:" << hash() << " hk:" << hasher(kings);
+                        }
                     }
 
                     if (b.evaluation < minEval) {
@@ -1232,5 +1245,6 @@ int branchedvbranchless() {
 }
     
 int main() {
+
     branchedvbranchless();
 }
