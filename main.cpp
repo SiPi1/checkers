@@ -905,7 +905,7 @@ class Board {
                 }
                 for (int i = 0; i < allConts.size(); i++) {
                     if (allSearchedPositions.count(allConts[i].hash()) == 0) {
-                        allConts[i].evaluation = evaluate();
+                        allConts[i].evaluation = allConts[i].evaluate();
                         allSearchedPositions.insert({allConts[i].hash(), &allConts[i]});
                     }
                     else {
@@ -925,8 +925,8 @@ class Board {
                     if (allConts[i].evaluation > maxEval) {
                         maxEval = allConts[i].evaluation;
                     }
-                    continuations.push_back(&allConts[i]);
-                }
+                    continuations.emplace_back(&(allConts[i]));
+                }// allConts vector goes out of scope here - continuations data corrupts, and causes memory issues later.
             }
             else {
                 for (int i = 0; i < continuations.size(); i++) {
@@ -961,7 +961,7 @@ class Board {
                 }
                 for (int i = 0; i < allConts.size(); i++) {
                     if (allSearchedPositions.count(allConts[i].hash()) == 0) {
-                        allConts[i].evaluation = evaluate();
+                        allConts[i].evaluation = allConts[i].evaluate();
                         allSearchedPositions.insert({allConts[i].hash(), &allConts[i]});
                     }
                     else {
@@ -969,14 +969,19 @@ class Board {
                             allConts[i] = *allSearchedPositions[allConts[i].hash()];
                         else {
                             allConts[i].evaluation = evaluate();
-                            std::cout << "\nTRANSPOSE MISS: w:" << pieces[0] << " b:" << pieces[1] << " k: " << kings << " h:" << hash() << " hk:" << hasher(std::to_string(kings));
+                            std::cout 
+                            << "\nTRANSPOSE MISS: w:" << allConts[i].pieces[0] 
+                            << " b:" << allConts[i].pieces[1] 
+                            << " k: " << allConts[i].kings 
+                            << " h:" << allConts[i].hash() 
+                            << " hk:" << hasher(std::to_string(allConts[i].kings));
                         }
                     }
 
                     if (allConts[i].evaluation < minEval) {
                         minEval = allConts[i].evaluation;
                     }
-                    continuations.push_back(&allConts[i]);
+                    continuations.emplace_back(&(allConts[i]));
                 }
             }
             else {
