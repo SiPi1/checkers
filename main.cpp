@@ -26,17 +26,8 @@
 // TODO: Consider replacing addition with or operators? Comes into play in finding moveable pieces, but might also come up elsewhere
 class Board;
 const static int nibbleLookupTable[16] = {0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4};
-static std::unordered_map<uint32_t, uint64_t> hashTable;
 static std::hash<std::string> hasher;
 static std::unordered_map<uint64_t, Board*> allSearchedPositions;
-
-void initializeHashTable() {
-    //initialize hash table. This constructor should only be called once.
-//     srand(11101649);
-//     for (uint32_t index = 0; index < (1<<16); index++) {
-//         hashTable.insert({index, hasher(index)});
-//     }
-}
 
 uint32_t transformBits(uint32_t bit, bool left, bool down) {
     uint32_t transableBits = bit & ~(RIGHT_EDGE>>(left*7)) & ~(FIRST_ROW<<(down*28));
@@ -128,7 +119,7 @@ class Board {
     int evaluation;
     int depth = 0;
     
-    Board() {initializeHashTable();};
+    Board() {};
     Board(uint32_t white, uint32_t black, uint32_t kings, int activePlayer) {
         this->pieces[WHITE] = white;
         this->pieces[BLACK] = black;
