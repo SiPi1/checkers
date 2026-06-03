@@ -27,15 +27,15 @@
 class Board;
 const static int nibbleLookupTable[16] = {0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4};
 static std::unordered_map<uint32_t, uint64_t> hashTable;
-static std::hash<uint32_t> hasher;
-static std::unordered_map<uint64_t, Board> allSearchedPositions;
+static std::hash<std::string> hasher;
+static std::unordered_map<uint64_t, Board*> allSearchedPositions;
 
 void initializeHashTable() {
     //initialize hash table. This constructor should only be called once.
-    srand(11101649);
-    for (uint32_t index = 0; index < (1<<16); index++) {
-        hashTable.insert({index, hasher(index)});
-    }
+//     srand(11101649);
+//     for (uint32_t index = 0; index < (1<<16); index++) {
+//         hashTable.insert({index, hasher(index)});
+//     }
 }
 
 uint32_t transformBits(uint32_t bit, bool left, bool down) {
@@ -90,7 +90,7 @@ class Square {
         int c = 0;
 
         while (board != 0) {
-            if (board&1 == 1) squares.emplace_back(fromCoords(r, c));
+            if (board&1 == 1) squares.push_back(fromCoords(r, c));
             c++;
             if (c == 4) {
                 c = 0;
@@ -124,7 +124,7 @@ class Board {
     uint32_t kings = 0;
     int activePlayer = WHITE;
 
-    std::vector<Board> continuations;
+    std::vector<Board*> continuations;
     int evaluation;
     int depth = 0;
     
@@ -179,7 +179,7 @@ class Board {
     }
 
     uint64_t hash() {
-        return (pieces[0] | (((uint64_t)pieces[1])<<31));// ^ hasher(kings);
+        return (pieces[0] | (((uint64_t)pieces[1])<<31)) ^ hasher(std::to_string(kings)) ^ (activePlayer == WHITE);
     }
 
     bool isEquivalent(Board b) {
@@ -366,7 +366,7 @@ class Board {
 
         if (slideFL > 0) {
             std::vector<Square> move({piece, Square::fromBit(slideFL)});
-            moves.emplace_back(move);
+            moves.push_back(move);
         }
 
         uint32_t slideFR
@@ -378,7 +378,7 @@ class Board {
 
         if (slideFR > 0) {
             std::vector<Square> move({piece, Square::fromBit(slideFR)});
-            moves.emplace_back(move);
+            moves.push_back(move);
         }
 
         if ((piece.getBit() & kings) > 0) {
@@ -391,7 +391,7 @@ class Board {
 
             if (slideBL > 0) {
                 std::vector<Square> move({piece, Square::fromBit(slideBL)});
-                moves.emplace_back(move);
+                moves.push_back(move);
             }
 
             uint32_t slideBR
@@ -403,7 +403,7 @@ class Board {
 
             if (slideBR > 0) {
                 std::vector<Square> move({piece, Square::fromBit(slideBR)});
-                moves.emplace_back(move);
+                moves.push_back(move);
             }
         }
 
@@ -431,13 +431,13 @@ class Board {
             std::vector<std::vector<Square>> branchedJumps = branch(piece, dest).getJumps(dest);
             if (branchedJumps.size() == 0) {
                 std::vector<Square> noExt({piece, dest});
-                moves.emplace_back(noExt);
+                moves.push_back(noExt);
             }
 
             else 
                 for (std::vector<Square> cont : branchedJumps) {
                     cont.insert(cont.begin(), piece);
-                    moves.emplace_back(cont);
+                    moves.push_back(cont);
                 }
         }
 
@@ -457,13 +457,13 @@ class Board {
             std::vector<std::vector<Square>> branchedJumps = branch(piece, dest).getJumps(dest);
             if (branchedJumps.size() == 0) {
                 std::vector<Square> noExt({piece, dest});
-                moves.emplace_back(noExt);
+                moves.push_back(noExt);
             }
 
             else 
                 for (std::vector<Square> cont : branchedJumps) {
                     cont.insert(cont.begin(), piece);
-                    moves.emplace_back(cont);
+                    moves.push_back(cont);
                 }
         }
 
@@ -484,13 +484,13 @@ class Board {
                 std::vector<std::vector<Square>> branchedJumps = branch(piece, dest).getJumps(dest);
                 if (branchedJumps.size() == 0) {
                     std::vector<Square> noExt({piece, dest});
-                    moves.emplace_back(noExt);
+                    moves.push_back(noExt);
                 }
 
                 else 
                     for (std::vector<Square> cont : branchedJumps) {
                         cont.insert(cont.begin(), piece);
-                        moves.emplace_back(cont);
+                        moves.push_back(cont);
                     }
             }
 
@@ -510,13 +510,13 @@ class Board {
                 std::vector<std::vector<Square>> branchedJumps = branch(piece, dest).getJumps(dest);
                 if (branchedJumps.size() == 0) {
                     std::vector<Square> noExt({piece, dest});
-                    moves.emplace_back(noExt);
+                    moves.push_back(noExt);
                 }
 
                 else 
                     for (std::vector<Square> cont : branchedJumps) {
                         cont.insert(cont.begin(), piece);
-                        moves.emplace_back(cont);
+                        moves.push_back(cont);
                     }
             }
         }
@@ -796,11 +796,11 @@ class Board {
 
     Board commitMove(std::vector<Square> move) {
         Board result = branch(move);
-        for (Board cont : continuations) {
-            if (result.pieces[0] == cont.pieces[0]
-                && result.pieces[1] == cont.pieces[1]
-                && result.kings == cont.kings) {
-                return cont;
+        for (Board* cont : continuations) {
+            if (result.pieces[0] == (*cont).pieces[0]
+                && result.pieces[1] == (*cont).pieces[1]
+                && result.kings == (*cont).kings) {
+                return (*cont);
             }
         }
         return result;
@@ -866,7 +866,7 @@ class Board {
     
 
     //+ is white winning, - is black winning
-    double evalWeird() {
+    int evalWeird() {
         if (gameOver()) return 1000000 * (1 - (2 * (activePlayer == WHITE)));
 
         int materialBalance = 0;
@@ -902,36 +902,44 @@ class Board {
         return (materialBalance);//<<2) + (weightedDifference * (1 - (2*(materialBalance < 0))));
     }
 
-    double iterateMax(int depth, int alpha, int beta) {
+    int iterateMax(int depth, int alpha, int beta) {
         if (evaluation == 1000000 || evaluation == -1000000) return evaluation;
         while (this->depth < depth) {
-            double maxEval = -100000000;
+            int maxEval = -100000000;
             if (this->depth == 0) {
                 std::vector<std::vector<Square>> allMoves = getAllMoves();
+                std::vector<Board> allConts;
                 for (std::vector<Square> move : allMoves) {
-                    Board b = branch(move);
-                    if (allSearchedPositions.count(b.hash()) == 0) {
-                        allSearchedPositions.insert({b.hash(), b});
-                        b.evaluation = evaluate();
+                    allConts.push_back(branch(move));
+                }
+                for (int i = 0; i < allConts.size(); i++) {
+                    if (allSearchedPositions.count(allConts[i].hash()) == 0) {
+                        allConts[i].evaluation = evaluate();
+                        allSearchedPositions.insert({allConts[i].hash(), &allConts[i]});
                     }
                     else {
-                        if (b.isEquivalent(allSearchedPositions[b.hash()]))
-                            b = allSearchedPositions[b.hash()];
+                        if (allConts[i].isEquivalent(*allSearchedPositions[allConts[i].hash()]))
+                            allConts[i] = *allSearchedPositions[allConts[i].hash()];
                         else {
-                            b.evaluation = evaluate();
-                            std::cout << "\nTRANSPOSE MISS: w:" << pieces[0] << " b:" << pieces[1] << " k: " << kings << " h:" << hash() << " hk:" << hasher(kings);
+                            allConts[i].evaluation = evaluate();
+                            std::cout 
+                            << "\nTRANSPOSE MISS: w:" << allConts[i].pieces[0] 
+                            << " b:" << allConts[i].pieces[1] 
+                            << " k: " << allConts[i].kings 
+                            << " h:" << allConts[i].hash() 
+                            << " hk:" << hasher(std::to_string(allConts[i].kings));
                         }
                     }
 
-                    if (b.evaluation > maxEval) {
-                        maxEval = b.evaluation;
+                    if (allConts[i].evaluation > maxEval) {
+                        maxEval = allConts[i].evaluation;
                     }
-                    continuations.emplace_back(b);
+                    continuations.push_back(&allConts[i]);
                 }
             }
             else {
                 for (int i = 0; i < continuations.size(); i++) {
-                    double eval = continuations[i].iterateMin(depth-1, alpha, beta);
+                    int eval = (*continuations[i]).iterateMin(depth-1, alpha, beta);
                     if (eval > maxEval) {
                         maxEval = eval;
                         if (eval > alpha) {
@@ -950,36 +958,39 @@ class Board {
         return this->evaluation;
     }
 
-    double iterateMin(int depth, int alpha, int beta) {
+    int iterateMin(int depth, int alpha, int beta) {
         if (gameOver()) return evaluation;
         while (this->depth < depth) {
-            double minEval = 100000000;
+            int minEval = 100000000;
             if (this->depth == 0) {
                 std::vector<std::vector<Square>> allMoves = getAllMoves();
+                std::vector<Board> allConts;
                 for (std::vector<Square> move : allMoves) {
-                    Board b = branch(move);
-                    if (allSearchedPositions.count(b.hash()) == 0) {
-                        allSearchedPositions.insert({b.hash(), b});
-                        b.evaluation = evaluate();
+                    allConts.push_back(branch(move));
+                }
+                for (int i = 0; i < allConts.size(); i++) {
+                    if (allSearchedPositions.count(allConts[i].hash()) == 0) {
+                        allConts[i].evaluation = evaluate();
+                        allSearchedPositions.insert({allConts[i].hash(), &allConts[i]});
                     }
                     else {
-                        if (b.isEquivalent(allSearchedPositions[b.hash()]))
-                            b = allSearchedPositions[b.hash()];
+                        if (allConts[i].isEquivalent(*allSearchedPositions[allConts[i].hash()]))
+                            allConts[i] = *allSearchedPositions[allConts[i].hash()];
                         else {
-                            b.evaluation = evaluate();
-                            std::cout << "\nTRANSPOSE MISS: w:" << pieces[0] << " b:" << pieces[1] << " k: " << kings << " h:" << hash() << " hk:" << hasher(kings);
+                            allConts[i].evaluation = evaluate();
+                            std::cout << "\nTRANSPOSE MISS: w:" << pieces[0] << " b:" << pieces[1] << " k: " << kings << " h:" << hash() << " hk:" << hasher(std::to_string(kings));
                         }
                     }
 
-                    if (b.evaluation < minEval) {
-                        minEval = b.evaluation;
+                    if (allConts[i].evaluation < minEval) {
+                        minEval = allConts[i].evaluation;
                     }
-                    continuations.emplace_back(b);
+                    continuations.push_back(&allConts[i]);
                 }
             }
             else {
                 for (int i = 0; i < continuations.size(); i++) {
-                    double eval = continuations[i].iterateMax(depth-1, alpha, beta);
+                    int eval = (*continuations[i]).iterateMax(depth-1, alpha, beta);
                     if (eval < minEval) {
                         minEval = eval;
                         if (eval < beta) {
@@ -1008,20 +1019,20 @@ class Board {
         double bestEval = 100000000 * (1-(2*(activePlayer==WHITE)));
 
         if (activePlayer == WHITE) {
-            for (Board cont : continuations) {
-                double eval = cont.evaluation;
+            for (Board* cont : continuations) {
+                double eval = (*cont).evaluation;
                 if (eval > bestEval) {
                     bestEval = eval;
-                    bestCont = cont;
+                    bestCont = (*cont);
                 }
             }
         }
         else {
-            for (Board cont : continuations) {
-                double eval = cont.evaluation;
+            for (Board* cont : continuations) {
+                double eval = (*cont).evaluation;
                 if (eval < bestEval) {
                     bestEval = eval;
-                    bestCont = cont;
+                    bestCont = (*cont);
                 }
             }
         }
@@ -1035,7 +1046,7 @@ class Board {
 
 class BotNoAB {
   public:
-    double evalNoAB(int depth, Board board) {
+    int evalNoAB(int depth, Board board) {
         if (depth <= 0 || board.gameOver()) return board.evaluate();
         else 
             return 
@@ -1048,9 +1059,9 @@ class BotNoAB {
     std::vector<Square> findBestMoveNoAB(int depth, Board board) {
         std::vector<std::vector<Square>> allMoves = board.getAllMoves();
         std::vector<Square> bestMove = allMoves[0];
-        double bestEval = evalNoAB(depth-1, board.branch(bestMove)) * (1 - (2*(board.toMove() == BLACK)));
+        int bestEval = evalNoAB(depth-1, board.branch(bestMove)) * (1 - (2*(board.toMove() == BLACK)));
         for (std::vector<Square> move : allMoves) {
-            double score = evalNoAB(depth-1, board.branch(bestMove)) * (1 - (2*(board.toMove() == BLACK)));
+            int score = evalNoAB(depth-1, board.branch(bestMove)) * (1 - (2*(board.toMove() == BLACK)));
             if (score > bestEval) {
                 bestEval = score;
                 bestMove = move;
@@ -1064,14 +1075,14 @@ class BotNoAB {
 };
 
 class BotAB {
-        double miniMin(Board board, int depth, int bestFound[2]) {
+        int miniMin(Board board, int depth, int bestFound[2]) {
         if (depth <= 0 || board.gameOver()) return board.evaluate();
         
         std::vector<std::vector<Square>> allMoves = board.getAllMoves();
-        double bestEval = 1000000;
+        int bestEval = 1000000;
 
         for (std::vector<Square> move : allMoves) {
-            double score = miniMax(board.branch(move), depth-1, bestFound);
+            int score = miniMax(board.branch(move), depth-1, bestFound);
             if (score < bestEval) {
                 bestEval = score;
                 if (score < bestFound[BLACK]) {
@@ -1085,14 +1096,14 @@ class BotAB {
         return bestEval;
     }
 
-    double miniMax(Board board, int depth, int bestFound[2]) {
+    int miniMax(Board board, int depth, int bestFound[2]) {
         if (depth <= 0 || board.gameOver()) return board.evaluate();
         
         std::vector<std::vector<Square>> allMoves = board.getAllMoves();
-        double bestEval = -1000000;
+        int bestEval = -1000000;
 
         for (std::vector<Square> move : allMoves) {
-            double score = miniMin(board.branch(move), depth-1, bestFound);
+            int score = miniMin(board.branch(move), depth-1, bestFound);
             if (score > bestEval) {
                 bestEval = score;
                 if (score > bestFound[WHITE]) {
@@ -1115,10 +1126,10 @@ class BotAB {
 
         std::vector<Square> bestMove = allMoves[0];
         if (board.toMove() == WHITE) {
-            double bestEval = -1000000;
+            int bestEval = -1000000;
 
             for (std::vector<Square> move : allMoves) {
-                double score = miniMin(board.branch(move), depth-1, bestFoundInits);// * (1 - (2*(activePlayer == BLACK)));
+                int score = miniMin(board.branch(move), depth-1, bestFoundInits);// * (1 - (2*(activePlayer == BLACK)));
                 if (score > bestEval) {
                     bestEval = score;
                     bestMove = move;
@@ -1127,10 +1138,10 @@ class BotAB {
             std::cout << "\nAB Eval: " << bestEval;
         }
         else {
-            double bestEval = 1000000;
+            int bestEval = 1000000;
 
             for (std::vector<Square> move : allMoves) {
-                double score = miniMax(board.branch(move), depth-1, bestFoundInits);// * (1 - (2*(activePlayer == BLACK)));
+                int score = miniMax(board.branch(move), depth-1, bestFoundInits);// * (1 - (2*(activePlayer == BLACK)));
                 if (score < bestEval) {
                     bestEval = score;
                     bestMove = move;
@@ -1161,11 +1172,11 @@ int gameLoop() {
             std::cout << "Pick a moveable piece: ";
             std::cin >> in;
         }
-        userMove.emplace_back(Square::fromStr(in));
+        userMove.push_back(Square::fromStr(in));
 
         std::cout << "Pick a destination: ";
         std::cin >> in;
-        userMove.emplace_back(Square::fromStr(in));
+        userMove.push_back(Square::fromStr(in));
         while (!board.isValidPartialMove(userMove)) {
             std::cout << "Pick a valid destination: ";
             std::cin >> in;
@@ -1176,7 +1187,7 @@ int gameLoop() {
             std::cout << board.branch(userMove).toString();
             std::cout << "Jump! Pick another destination: ";
             std::cin >> in;
-            userMove.emplace_back(Square::fromStr(in));
+            userMove.push_back(Square::fromStr(in));
 
             while (!board.isValidPartialMove(userMove)) {
                 std::cout << "Pick a valid destination: ";
@@ -1224,7 +1235,7 @@ int branchedvbranchless() {
             << (board.toMove() == WHITE ? "BRANCHLESS" : "BRANCHED") << " TO MOVE\n"
             << "Thinking...\n";
 
-        if (board.toMove() == WHITE) {
+        if (board.toMove() != WHITE) {
             std::vector<Square> botMove = botAB.findBestMove(6, board);
             board = board.commitMove(botMove);
             std::cout << board.toString(botMove[0].getBit() + botMove[botMove.size()-1].getBit())

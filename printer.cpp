@@ -32,7 +32,9 @@ class Board {
     uint32_t kings = 0;
     int activePlayer = WHITE;
     
-    Board() {};
+    Board() {
+
+    };
     Board(uint32_t white, uint32_t black, uint32_t kings, int activePlayer) {
         this->pieces[WHITE] = white;
         this->pieces[BLACK] = black;
