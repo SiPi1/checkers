@@ -4,6 +4,7 @@
 #include <string>
 #include <unordered_map>
 #include <random>
+#include <chrono>
 
 
 #define WHITE 0
@@ -20,7 +21,28 @@
 #define RIGHT_EDGE (LEFT_EDGE<<7)
 
 #define CENTRAL_SQS (~(FIRST_ROW | LAST_ROW | LEFT_EDGE | RIGHT_EDGE))
-#define CENTRALER_SQS
+#define CENTRALER_SQS ((3<<9) + (3<<13) + (3<<17) + (3<<21))
+
+class Timer
+{
+private:
+	// Type aliases to make accessing nested type easier
+	using Clock = std::chrono::steady_clock;
+	using Second = std::chrono::duration<double, std::ratio<1> >;
+
+	std::chrono::time_point<Clock> m_beg { Clock::now() };
+
+public:
+	void reset()
+	{
+		m_beg = Clock::now();
+	}
+
+	double elapsed() const
+	{
+		return std::chrono::duration_cast<Second>(Clock::now() - m_beg).count();
+	}
+};
 
 // TODO: write 'input' function. Takes in a list of possible inputs and waits for one. If possible inputs are 1, takes in an input to nowhere.
 // TODO: Consider replacing addition with or operators? Comes into play in finding moveable pieces, but might also come up elsewhere
@@ -821,76 +843,75 @@ class Board {
     int toMove() {return activePlayer;}
 
     //+ is white winning, - is black winning
-    int evaluate() {
+    int evalOld() {
         if (gameOver()) return 1000000 * (1 - (2 * (activePlayer == WHITE)));
 
         int materialBalance = 0;
         // int totalPieces = 0;
-        int centralPieceBalance = 0;
         uint32_t tempWhite = pieces[0];
         uint32_t tempBlack = pieces[1];
-        uint32_t tempKings = kings & CENTRAL_SQS;
-
-        //only boosts king scores with activity. Rudimentary.
-        //there was a pos where the bot would js flop back n forth ig idk
-
-        while ((tempWhite | tempBlack | tempKings) > 0) {
-            materialBalance += 
-            //pieces
-            ((tempWhite&1) - (tempBlack&1))
-            //kings
-            + ((tempKings&1) * (1 - (2*(tempBlack&1))));
-
-            // totalPieces += (tempWhite&1) + (tempBlack&1) + (tempKings&1);
-
-            tempWhite = tempWhite>>1;
-            tempBlack = tempBlack>>1;
-            tempKings = tempKings>>1;
-        }
-
-        // double difference = (materialBalance != 0) * (pieces[0] - pieces[1]) * (1 - (2*(pieces[0] < pieces[1])));
-        // float weightedDifference = (difference / (1U<<31));
-
-        return (materialBalance);// + (weightedDifference * (1 - (2*(materialBalance < 0))));
-    }
-
-    
-
-    //+ is white winning, - is black winning
-    int evalWeird() {
-        if (gameOver()) return 1000000 * (1 - (2 * (activePlayer == WHITE)));
-
-        int materialBalance = 0;
-        // int totalPieces = 0;
-        int centralPieceBalance = 0;
-        uint32_t tempWhite = pieces[0];
-        uint32_t tempBlack = pieces[1];
-        uint32_t tempKings = kings & CENTRAL_SQS;
-
-        //only boosts king scores with activity. Rudimentary.
-        //there was a pos where the bot would js flop back n forth ig idk
+        uint32_t tempKings = kings;
 
         while ((tempWhite | tempBlack | tempKings) > 0) {
             materialBalance += 
             //pieces
             (nibbleLookupTable[tempWhite&15] - nibbleLookupTable[tempBlack&15])
             //kings
-            + (nibbleLookupTable[tempWhite&kings&15] - nibbleLookupTable[tempBlack&kings&15]);
+            + (nibbleLookupTable[tempWhite&tempKings&15] - nibbleLookupTable[tempBlack&tempKings&15]);
 
             // totalPieces += (tempWhite&1) + (tempBlack&1) + (tempKings&1);
 
             tempWhite = tempWhite>>4;
             tempBlack = tempBlack>>4;
             tempKings = tempKings>>4;
-        }
+        }   
 
-        // double weightedDifference = (
-        //     (materialBalance != 0) 
-        //     * (pieces[0] - pieces[1]) 
-        //     * (1.0 - (2*(pieces[0] > pieces[1]))))
-        //     / (1U<<30);
+        return (materialBalance);
+    }
 
-        return (materialBalance);//<<2) + (weightedDifference * (1 - (2*(materialBalance < 0))));
+    //+ is white winning, - is black winning
+    int evaluate() {
+        if (gameOver()) return 1000000 * (1 - (2 * (activePlayer == WHITE)));
+
+        int whiteScore = 0;
+        int blackScore = 0;
+        // int totalPieces = 0;
+        uint32_t tempWhite = pieces[0];
+        uint32_t tempBlack = pieces[1];
+        uint32_t tempKings = kings;
+
+        uint32_t centralWhite = pieces[0] & CENTRAL_SQS;
+        uint32_t centralBlack = pieces[1] & CENTRAL_SQS;
+        
+        uint32_t centralerWhite = pieces[0] & CENTRALER_SQS;
+        uint32_t centralerBlack = pieces[1] & CENTRALER_SQS;
+
+        while ((tempWhite | tempBlack) > 0) {
+            whiteScore += 
+            //material
+            ((nibbleLookupTable[tempWhite&15] + nibbleLookupTable[tempWhite&tempKings&15])<<2)
+            //central material
+            + nibbleLookupTable[centralWhite&15] + nibbleLookupTable[centralerWhite&15];
+
+            blackScore += 
+            //material
+            ((nibbleLookupTable[tempBlack&15] + nibbleLookupTable[tempBlack&tempKings&15])<<2)
+            //central material
+            + nibbleLookupTable[centralBlack&15] + nibbleLookupTable[centralerBlack&15];
+
+            // totalPieces += (tempWhite&1) + (tempBlack&1) + (tempKings&1);
+
+            tempWhite = tempWhite>>4;
+            tempBlack = tempBlack>>4;
+            tempKings = tempKings>>4;
+            
+            centralWhite = centralWhite>>4;
+            centralBlack = centralBlack>>4;
+            centralerWhite = centralerWhite>>4;
+            centralerBlack = centralerBlack>>4;
+        }   
+
+        return (whiteScore - blackScore);
     }
 
     int iterateMax(int depth, int alpha, int beta) {
@@ -942,6 +963,10 @@ class Board {
                 }
             }
             //sort positions here?
+            //auto bestMove = continuations.begin();
+
+
+            
             this->depth++;
             this->evaluation = maxEval;
         }
@@ -1031,46 +1056,43 @@ class Board {
             }
         }
         
-        std::cout << "\nBranched Eval: " << bestEval
+        std::cout << "\nBranched Eval: " << bestEval/4
                   << "\nBranched Depth: " << this->depth;
 
         return bestCont;
     }
 };
 
-class BotNoAB {
-  public:
-    int evalNoAB(int depth, Board board) {
-        if (depth <= 0 || board.gameOver()) return board.evaluate();
-        else 
-            return 
-                evalNoAB(
-                    depth-1,
-                    board.branch(
-                        findBestMoveNoAB(depth, board)));
-    }
-
-    std::vector<Square> findBestMoveNoAB(int depth, Board board) {
-        std::vector<std::vector<Square>> allMoves = board.getAllMoves();
-        std::vector<Square> bestMove = allMoves[0];
-        int bestEval = evalNoAB(depth-1, board.branch(bestMove)) * (1 - (2*(board.toMove() == BLACK)));
-        for (std::vector<Square> move : allMoves) {
-            int score = evalNoAB(depth-1, board.branch(bestMove)) * (1 - (2*(board.toMove() == BLACK)));
-            if (score > bestEval) {
-                bestEval = score;
-                bestMove = move;
-            }
-        }
-        return bestMove;
-    }
-
-    std::vector<Square> findBestMoveNoAB(Board board) { return findBestMoveNoAB(4, board); }
-
-};
-
 class BotAB {
+
+        int evaluate(Board b) {
+            if (b.gameOver()) return 1000000 * (1 - (2 * (b.toMove() == WHITE)));
+
+            int materialBalance = 0;
+            // int totalPieces = 0;
+            uint32_t tempWhite = b.pieces[0];
+            uint32_t tempBlack = b.pieces[1];
+            uint32_t tempKings = b.kings;
+
+            while ((tempWhite | tempBlack | tempKings) > 0) {
+                materialBalance += 
+                //pieces
+                (nibbleLookupTable[tempWhite&15] - nibbleLookupTable[tempBlack&15])
+                //kings
+                + (nibbleLookupTable[tempWhite&tempKings&15] - nibbleLookupTable[tempBlack&tempKings&15]);
+
+                // totalPieces += (tempWhite&1) + (tempBlack&1) + (tempKings&1);
+
+                tempWhite = tempWhite>>4;
+                tempBlack = tempBlack>>4;
+                tempKings = tempKings>>4;
+            }   
+
+            return (materialBalance);
+        }
+
         int miniMin(Board board, int depth, int bestFound[2]) {
-        if (depth <= 0 || board.gameOver()) return board.evaluate();
+        if (depth <= 0 || board.gameOver()) return evaluate(board);
         
         std::vector<std::vector<Square>> allMoves = board.getAllMoves();
         int bestEval = 1000000;
@@ -1091,7 +1113,7 @@ class BotAB {
     }
 
     int miniMax(Board board, int depth, int bestFound[2]) {
-        if (depth <= 0 || board.gameOver()) return board.evaluate();
+        if (depth <= 0 || board.gameOver()) return evaluate(board);
         
         std::vector<std::vector<Square>> allMoves = board.getAllMoves();
         int bestEval = -1000000;
@@ -1198,28 +1220,6 @@ int gameLoop() {
     return 0;
 }
 
-int botABVbotNoAB() {
-    Board board;
-    BotNoAB botNoAB;
-    BotAB botAB;
-    
-    while (!board.gameOver()) {
-        std::cout << "-----------------------------"
-            << board.toString(board.getMoveablePieces())
-            << (board.toMove() == WHITE ? "NO AB" : "NewAB") << " TO MOVE\n"
-            << "Thinking...\n";
-        std::vector<Square> botMove = board.toMove() == WHITE ? botNoAB.findBestMoveNoAB(5, board) : botAB.findBestMove(7, board);
-        board.doMove(botMove);
-        std::cout << board.toString(botMove[0].getBit() + botMove[botMove.size()-1].getBit())
-            << "Move played!\n";
-    }
-    std::cout << board.toString()
-              << "\n\n|---------------------------|\n"
-              << "|   GAME OVER: " << (board.toMove() == WHITE ? "NewAB" : "NO AB") << " WINS   |" 
-              << "\n|---------------------------|\n";
-    return 0;
-}
-
 int branchedvbranchless() {
     Board board;
     BotAB botAB;
@@ -1236,7 +1236,7 @@ int branchedvbranchless() {
                 << "Move played!\n";
         }
         else {
-            Board newBoard = board.findBestContinuation(board.depth == 0 ? 8 : 14);
+            Board newBoard = board.findBestContinuation(board.depth == 0 ? 8 : 12);
             std::cout << newBoard.toString(newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
                 << "Move played!\n";
             board = newBoard;
@@ -1248,8 +1248,171 @@ int branchedvbranchless() {
               << "\n|---------------------------|\n";
     return 0;
 }
+
+void genRandomPos() {
+    Board board;
+    BotAB botAB;
+    std::vector<Board> testPositions;
+    testPositions.push_back(board);
+    
+    while (!board.gameOver()) {
+        std::cout << "-----------------------------\n"
+            << (board.toMove() == WHITE ? "BRANCHLESS" : "BRANCHED") << " TO MOVE\n"
+            << "Thinking...\n";
+
+        if (board.toMove() == WHITE) {
+            std::vector<Square> botMove = botAB.findBestMove(4, board);
+            board = board.commitMove(botMove);
+            std::cout << board.toString(botMove[0].getBit() + botMove[botMove.size()-1].getBit())
+                << "Move played!\n";
+        }
+        else {
+            Board newBoard = board.findBestContinuation(board.depth == 0 ? 8 : 12);
+            std::cout << newBoard.toString(newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
+                << "Move played!\n";
+            board = newBoard;
+        }
+    }
+
+    while (testPositions.size() < 20) {
+        srand(std::chrono::steady_clock::now().time_since_epoch().count());
+        int selectPos = rand() % allSearchedPositions.size();
+        for (std::pair<uint64_t, Board*> pos : allSearchedPositions) {
+            if (selectPos == 0) {
+                testPositions.push_back(*pos.second);
+                break;
+            }
+            selectPos--;
+        }
+    }
+
+    std::cout << board.toString()
+              << "\n\n|----------------------------|\n"
+              <<     "|  10 MOVE SAMPLE GENERATED  |" 
+              <<   "\n|----------------------------|\n";
+
+    std::cout << "CODE:\n\n"
+              << "std::vector<Board> testPositions = {\n";
+
+    for (Board pos : testPositions) {
+        std::cout << "  Board::fromData("
+                  << pos.pieces[0] << ", "
+                  << pos.pieces[1] << ", "
+                  << pos.kings << ", "
+                  << pos.toMove() << "),\n";
+    }
+    std::cout << "  Board::fromData("
+                << board.pieces[0] << ", "
+                << board.pieces[1] << ", "
+                << board.kings << ", "
+                << board.toMove() << ")};";
+
+}
+
+std::vector<Board> random10Pos() {
+    std::vector<Board> testPositions = {
+        Board::fromData(4095, 4293918720, 0, 0),
+        Board::fromData(34816000, 134217764, 1048612, 1),
+        Board::fromData(672284672, 33026, 536870914, 0),
+        Board::fromData(69664768, 1073743892, 67108868, 1),
+        Board::fromData(605029376, 386, 603979778, 1),
+        Board::fromData(1076428800, 134250576, 1073741840, 1),
+        Board::fromData(2555904, 524420, 2097156, 1),
+        Board::fromData(540278784, 4227108, 536870916, 0),
+        Board::fromData(537920512, 295200, 536870944, 1),
+        Board::fromData(1611662336, 4256, 1610612768, 0),
+        Board::fromData(100745216, 134251012, 33554948, 0),
+        Board::fromData(67567616, 134251010, 67108866, 0),
+        Board::fromData(559940608, 134357120, 536879104, 1),  
+        Board::fromData(4277248, 2228354, 4194306, 1),
+        Board::fromData(2170880, 1077936256, 4202496, 1),
+        Board::fromData(84164608, 134220304, 67109376, 1),
+        Board::fromData(687865856, 67665920, 603979776, 0),
+        Board::fromData(553648128, 2277376, 538968064, 0),
+        Board::fromData(939524096, 2129984, 805306432, 1),
+        Board::fromData(553779200, 6240, 536870944, 1),
+        Board::fromData(536962048, 1075872256, 536871424, 0)};
+    return testPositions;
+}
+
+void timeTest() {
+    std::vector<Board> testPositions = random10Pos();
+    Timer t;
+    std::vector<std::pair<double, double>> timeDeltas;
+
+    for (Board pos : testPositions) {
+        std::cout << "-------------------------------------\n"
+                  << "FINDING BEST MOVE:\n" << pos.toString();
+
+        Board cleanBoard = pos;
+
+        t.reset();
+        std::cout << "\n OLD ALGORITHM:";
+        Board newBoardOld = cleanBoard.findBestContinuation(12);
+        std::cout << newBoardOld.toString(newBoardOld.pieces[pos.toMove()] ^ pos.pieces[pos.toMove()])
+            << "Move found!\n";
+        double oldTime = t.elapsed();
+        allSearchedPositions.clear();
+
+        t.reset();
+        std::cout << "\n NEW ALGORITHM:";
+        Board newBoard = pos.findBestContinuation(12);
+        std::cout << newBoard.toString(newBoard.pieces[pos.toMove()] ^ pos.pieces[pos.toMove()])
+            << "Move found!\n";
+        double newTime = t.elapsed();
+        allSearchedPositions.clear();
+
+        timeDeltas.push_back({oldTime, newTime});
+    }
+
+    double average = 0;
+    for (std::pair<double, double> p : timeDeltas) {
+        average += p.first - p.second;
+    }
+    average /= timeDeltas.size();
+
+    std::cout << "\n\n----------------------------\n"
+              <<     "    DONE! Time Saved: " << average
+              << "\nTRIALS:\n";
+    for (std::pair<double, double> p : timeDeltas) {
+        std::cout << "\n old: " << p.first << "\tnew: " << p.second << "\tdelta: " << p.first - p.second;
+    }
+    std::cout  <<   "\n\n----------------------------\n";
+
+}
+
+void timetest2() {
+    genRandomPos();
+
+    Timer t;
+
+    std::cout << "\n\n\n\n-------------------------------------\n"
+                << "EVALUATING POSITIONS:\n";
+
+
+    t.reset();
+    std::cout << "\n OLD ALGORITHM:";   
+    for (std::pair<uint64_t, Board*> pos : allSearchedPositions) {
+        pos.second->evalOld();
+    }
+    double oldTime = t.elapsed();
+
+    t.reset();
+    std::cout << "\n NEW ALGORITHM:";
+    for (std::pair<uint64_t, Board*> pos : allSearchedPositions) {
+        pos.second->evaluate();
+    }
+    double newTime = t.elapsed();
+
+
+    
+    std::cout << "\n\n----------------------------\n"
+              <<     "    DONE! Time Saved: " << oldTime - newTime
+              << "\nTRIALS:\n";
+    std::cout << "\n old: " << oldTime << "\tnew: " << newTime;
+    std::cout  <<   "\n\n----------------------------\n";
+}
     
 int main() {
-
     branchedvbranchless();
 }
