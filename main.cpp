@@ -899,38 +899,37 @@ class Board {
             int maxEval = -100000000;
             if (this->depth == 0) {
                 std::vector<std::vector<Square>> allMoves = getAllMoves();
-                std::vector<Board> allConts;
-                for (std::vector<Square> move : allMoves) {
-                    allConts.push_back(branch(move));
-                }
-                for (int i = 0; i < allConts.size(); i++) {
-                    if (allSearchedPositions.count(allConts[i].hash()) == 0) {
-                        allConts[i].evaluation = allConts[i].evaluate();
-                        allSearchedPositions.insert({allConts[i].hash(), &allConts[i]});
+                
+                for (int i = 0; i < allMoves.size(); i++) {
+                    Board placeholder = branch(allMoves[i]);
+                    Board* cont = new Board(placeholder.pieces[0], placeholder.pieces[1], placeholder.kings, placeholder.toMove());
+                    if (allSearchedPositions.count(placeholder.hash()) == 0) {
+                        cont->evaluation = cont->evaluate();
+                        allSearchedPositions.insert({cont->hash(), cont});
                     }
                     else {
-                        if (allConts[i].isEquivalent(*allSearchedPositions[allConts[i].hash()]))
-                            allConts[i] = *allSearchedPositions[allConts[i].hash()];
+                        if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
+                            cont = allSearchedPositions[cont->hash()];
                         else {
-                            allConts[i].evaluation = evaluate();
-                            std::cout 
-                            << "\nTRANSPOSE MISS: w:" << allConts[i].pieces[0] 
-                            << " b:" << allConts[i].pieces[1] 
-                            << " k: " << allConts[i].kings 
-                            << " h:" << allConts[i].hash() 
-                            << " hk:" << hasher(std::to_string(allConts[i].kings));
+                            cont->evaluation = cont->evaluate();
+                            // std::cout 
+                            // << "\nTRANSPOSE MISS: w:" << cont->pieces[0] 
+                            // << " b:" << cont->pieces[1] 
+                            // << " k: " << cont->kings 
+                            // << " h:" << cont->hash() 
+                            // << " hk:" << hasher(std::to_string(cont->kings));
                         }
                     }
 
-                    if (allConts[i].evaluation > maxEval) {
-                        maxEval = allConts[i].evaluation;
+                    if (cont->evaluation > maxEval) {
+                        maxEval = cont->evaluation;
                     }
-                    continuations.emplace_back(&(allConts[i]));
-                }// allConts vector goes out of scope here - continuations data corrupts, and causes memory issues later.
+                    continuations.emplace_back(cont);
+                }// allConts vector goes out of scope here - continuations data corrupts, pointers in Board::continuations point nowhere, and causes memory issues later.
             }
             else {
                 for (int i = 0; i < continuations.size(); i++) {
-                    int eval = (*continuations[i]).iterateMin(depth-1, alpha, beta);
+                    int eval = continuations[i]->iterateMin(depth-1, alpha, beta);
                     if (eval > maxEval) {
                         maxEval = eval;
                         if (eval > alpha) {
@@ -955,38 +954,37 @@ class Board {
             int minEval = 100000000;
             if (this->depth == 0) {
                 std::vector<std::vector<Square>> allMoves = getAllMoves();
-                std::vector<Board> allConts;
-                for (std::vector<Square> move : allMoves) {
-                    allConts.push_back(branch(move));
-                }
-                for (int i = 0; i < allConts.size(); i++) {
-                    if (allSearchedPositions.count(allConts[i].hash()) == 0) {
-                        allConts[i].evaluation = allConts[i].evaluate();
-                        allSearchedPositions.insert({allConts[i].hash(), &allConts[i]});
+                
+                for (int i = 0; i < allMoves.size(); i++) {
+                    Board placeholder = branch(allMoves[i]);
+                    Board* cont = new Board(placeholder.pieces[0], placeholder.pieces[1], placeholder.kings, placeholder.toMove());
+                    if (allSearchedPositions.count(placeholder.hash()) == 0) {
+                        cont->evaluation = cont->evaluate();
+                        allSearchedPositions.insert({cont->hash(), cont});
                     }
                     else {
-                        if (allConts[i].isEquivalent(*allSearchedPositions[allConts[i].hash()]))
-                            allConts[i] = *allSearchedPositions[allConts[i].hash()];
+                        if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
+                            cont = allSearchedPositions[cont->hash()];
                         else {
-                            allConts[i].evaluation = evaluate();
-                            std::cout 
-                            << "\nTRANSPOSE MISS: w:" << allConts[i].pieces[0] 
-                            << " b:" << allConts[i].pieces[1] 
-                            << " k: " << allConts[i].kings 
-                            << " h:" << allConts[i].hash() 
-                            << " hk:" << hasher(std::to_string(allConts[i].kings));
+                            cont->evaluation = cont->evaluate();
+                            // std::cout 
+                            // << "\nTRANSPOSE MISS: w:" << cont->pieces[0] 
+                            // << " b:" << cont->pieces[1] 
+                            // << " k: " << cont->kings 
+                            // << " h:" << cont->hash() 
+                            // << " hk:" << hasher(std::to_string(cont->kings));
                         }
                     }
 
-                    if (allConts[i].evaluation < minEval) {
-                        minEval = allConts[i].evaluation;
+                    if (cont->evaluation < minEval) {
+                        minEval = cont->evaluation;
                     }
-                    continuations.emplace_back(&(allConts[i]));
+                    continuations.emplace_back(cont);
                 }
             }
             else {
                 for (int i = 0; i < continuations.size(); i++) {
-                    int eval = (*continuations[i]).iterateMax(depth-1, alpha, beta);
+                    int eval = continuations[i]->iterateMax(depth-1, alpha, beta);
                     if (eval < minEval) {
                         minEval = eval;
                         if (eval < beta) {
@@ -1231,14 +1229,14 @@ int branchedvbranchless() {
             << (board.toMove() == WHITE ? "BRANCHLESS" : "BRANCHED") << " TO MOVE\n"
             << "Thinking...\n";
 
-        if (board.toMove() != WHITE) {
-            std::vector<Square> botMove = botAB.findBestMove(6, board);
+        if (board.toMove() == WHITE) {
+            std::vector<Square> botMove = botAB.findBestMove(4, board);
             board = board.commitMove(botMove);
             std::cout << board.toString(botMove[0].getBit() + botMove[botMove.size()-1].getBit())
                 << "Move played!\n";
         }
         else {
-            Board newBoard = board.findBestContinuation(board.depth == 0 ? 6 : 8);
+            Board newBoard = board.findBestContinuation(board.depth == 0 ? 8 : 14);
             std::cout << newBoard.toString(newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
                 << "Move played!\n";
             board = newBoard;
