@@ -904,7 +904,7 @@ class Board {
             tempWhite = tempWhite>>4;
             tempBlack = tempBlack>>4;
             tempKings = tempKings>>4;
-            
+
             centralWhite = centralWhite>>4;
             centralBlack = centralBlack>>4;
             centralerWhite = centralerWhite>>4;
@@ -918,7 +918,7 @@ class Board {
         if (evaluation == 1000000 || evaluation == -1000000) return evaluation;
         while (this->depth < depth) {
             int maxEval = -100000000;
-            if (this->depth == 0) {
+            if (this->continuations.size() == 0) {
                 std::vector<std::vector<Square>> allMoves = getAllMoves();
                 
                 for (int i = 0; i < allMoves.size(); i++) {
@@ -944,29 +944,29 @@ class Board {
 
                     if (cont->evaluation > maxEval) {
                         maxEval = cont->evaluation;
+                        continuations.insert(continuations.begin(), cont);
                     }
-                    continuations.emplace_back(cont);
-                }// allConts vector goes out of scope here - continuations data corrupts, pointers in Board::continuations point nowhere, and causes memory issues later.
+                    else 
+                        continuations.emplace_back(cont);
+                }
+
             }
             else {
                 for (int i = 0; i < continuations.size(); i++) {
-                    int eval = continuations[i]->iterateMin(depth-1, alpha, beta);
+                    int eval = continuations[i]->iterateMin(this->depth, alpha, beta);
                     if (eval > maxEval) {
                         maxEval = eval;
                         if (eval > alpha) {
                             alpha = eval;
                         }
+                        std::iter_swap(continuations.begin(), continuations.begin() + i);
                     }
                     if (eval >= beta) {
                         i = continuations.size();
                     }
                 }
             }
-            //sort positions here?
-            //auto bestMove = continuations.begin();
 
-
-            
             this->depth++;
             this->evaluation = maxEval;
         }
@@ -977,7 +977,7 @@ class Board {
         if (gameOver()) return evaluation;
         while (this->depth < depth) {
             int minEval = 100000000;
-            if (this->depth == 0) {
+            if (this->continuations.size() == 0) {
                 std::vector<std::vector<Square>> allMoves = getAllMoves();
                 
                 for (int i = 0; i < allMoves.size(); i++) {
@@ -1003,25 +1003,29 @@ class Board {
 
                     if (cont->evaluation < minEval) {
                         minEval = cont->evaluation;
+                        continuations.insert(continuations.begin(), cont);
                     }
-                    continuations.emplace_back(cont);
+                    else 
+                        continuations.emplace_back(cont);
                 }
+
             }
             else {
                 for (int i = 0; i < continuations.size(); i++) {
-                    int eval = continuations[i]->iterateMax(depth-1, alpha, beta);
+                    int eval = continuations[i]->iterateMax(this->depth, alpha, beta);
                     if (eval < minEval) {
                         minEval = eval;
                         if (eval < beta) {
                             beta = eval;
                         }
+                        std::iter_swap(continuations.begin(), continuations.begin() + i);
                     }
                     if (eval <= alpha) {
                         i = continuations.size();
                     }
                 }
             }
-            //sort positions here?
+
             this->depth++;
             this->evaluation = minEval;
         }
@@ -1226,11 +1230,11 @@ int branchedvbranchless() {
     
     while (!board.gameOver()) {
         std::cout << "-----------------------------\n"
-            << (board.toMove() == WHITE ? "BRANCHLESS" : "BRANCHED") << " TO MOVE\n"
+            << (board.toMove() != WHITE ? "BRANCHLESS" : "BRANCHED") << " TO MOVE\n"
             << "Thinking...\n";
 
-        if (board.toMove() == WHITE) {
-            std::vector<Square> botMove = botAB.findBestMove(4, board);
+        if (board.toMove() != WHITE) {
+            std::vector<Square> botMove = botAB.findBestMove(6, board);
             board = board.commitMove(botMove);
             std::cout << board.toString(botMove[0].getBit() + botMove[botMove.size()-1].getBit())
                 << "Move played!\n";
@@ -1244,7 +1248,30 @@ int branchedvbranchless() {
     }
     std::cout << board.toString()
               << "\n\n|---------------------------|\n"
-              << "|  GAME OVER: " << (board.toMove() == WHITE ? "BRANCH" : "NO BRA") << " WINS   |" 
+              << "|  GAME OVER: " << (board.toMove() != WHITE ? "BRANCH" : "NO BRA") << " WINS   |" 
+              << "\n|---------------------------|\n";
+    return 0;
+}
+
+int branchlessConversionTest() {
+    Board board;
+
+    board.pieces[0] -= 1;
+    
+    while (!board.gameOver()) {
+        std::cout << "-----------------------------\n"
+            << (board.toMove() != WHITE ? "BRANCHLESS" : "BRANCHED") << " TO MOVE\n"
+            << "Thinking...\n";
+
+        Board newBoard = board.findBestContinuation(board.depth == 0 ? 12 : 14);
+        std::cout << newBoard.toString(newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
+            << "Move played!\n";
+        board = newBoard;
+        
+    }
+    std::cout << board.toString()
+              << "\n\n|---------------------------|\n"
+              << "|     GAME OVER: " << (board.toMove() == WHITE ? "O" : "X") << " WINS     |" 
               << "\n|---------------------------|\n";
     return 0;
 }
@@ -1414,5 +1441,5 @@ void timetest2() {
 }
     
 int main() {
-    branchedvbranchless();
+    branchlessConversionTest();
 }
