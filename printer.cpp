@@ -11,6 +11,16 @@
 
 #define FIRST_ROW ((1U<<4)-1)
 #define LAST_ROW (~((1U<<28)-1U))
+
+#define ROW_1 FIRST_ROW
+#define ROW_2 (ROW_1<<4)
+#define ROW_3 (ROW_2<<4)
+#define ROW_4 (ROW_3<<4)
+#define ROW_5 (ROW_4<<4)
+#define ROW_6 (ROW_5<<4)
+#define ROW_7 (ROW_6<<4)
+#define ROW_8 LAST_ROW
+
 #define PROMOTION_SQUARES (FIRST_ROW | LAST_ROW)
 
 #define EVEN_ROWS (FIRST_ROW + (FIRST_ROW<<8) + (FIRST_ROW<<16) + (FIRST_ROW<<24))
@@ -19,8 +29,17 @@
 #define LEFT_EDGE (1U + (1U<<8) + (1U<<16) + (1U<<24))
 #define RIGHT_EDGE (LEFT_EDGE<<7)
 
+#define COL_1 LEFT_EDGE
+#define COL_2 (COL_1<<4)
+#define COL_3 (COL_1<<1)
+#define COL_4 (COL_2<<1)
+#define COL_5 (COL_3<<1)
+#define COL_6 (COL_4<<1)
+#define COL_7 (COL_5<<1)
+#define COL_8 RIGHT_EDGE
+
 #define CENTRAL_SQS (~(FIRST_ROW | LAST_ROW | LEFT_EDGE | RIGHT_EDGE))
-#define CENTRALER_SQS
+#define CENTRALER_SQS ((3<<9) + (3<<13) + (3<<17) + (3<<21))
 
 // TODO: write 'input' function. Takes in a list of possible inputs and waits for one. If possible inputs are 1, takes in an input to nowhere.
 // TODO: Consider replacing addition with or operators? Comes into play in finding moveable pieces, but might also come up elsewhere

@@ -12,6 +12,16 @@
 
 #define FIRST_ROW ((1U<<4)-1)
 #define LAST_ROW (~((1U<<28)-1U))
+
+#define ROW_1 FIRST_ROW
+#define ROW_2 (ROW_1<<4)
+#define ROW_3 (ROW_2<<4)
+#define ROW_4 (ROW_3<<4)
+#define ROW_5 (ROW_4<<4)
+#define ROW_6 (ROW_5<<4)
+#define ROW_7 (ROW_6<<4)
+#define ROW_8 LAST_ROW
+
 #define PROMOTION_SQUARES (FIRST_ROW | LAST_ROW)
 
 #define EVEN_ROWS (FIRST_ROW + (FIRST_ROW<<8) + (FIRST_ROW<<16) + (FIRST_ROW<<24))
@@ -19,6 +29,15 @@
 
 #define LEFT_EDGE (1U + (1U<<8) + (1U<<16) + (1U<<24))
 #define RIGHT_EDGE (LEFT_EDGE<<7)
+
+#define COL_1 LEFT_EDGE
+#define COL_2 (COL_1<<4)
+#define COL_3 (COL_1<<1)
+#define COL_4 (COL_2<<1)
+#define COL_5 (COL_3<<1)
+#define COL_6 (COL_4<<1)
+#define COL_7 (COL_5<<1)
+#define COL_8 RIGHT_EDGE
 
 #define CENTRAL_SQS (~(FIRST_ROW | LAST_ROW | LEFT_EDGE | RIGHT_EDGE))
 #define CENTRALER_SQS ((3<<9) + (3<<13) + (3<<17) + (3<<21))
@@ -65,65 +84,59 @@ uint32_t transformBits(uint32_t bit, bool left, bool down) {
 
 class Square {
   public:
-    int row = 0;
-    int col = 0;
+    uint32_t bit = 0;
 
     uint32_t getBit() {
-        return (1<<(row*4 + col));
+        return bit;
+    }
+
+    int getRow() {
+        return 
+            (((bit&ROW_1) > 0) * 0)
+            + (((bit&ROW_2) > 0) * 1)
+            + (((bit&ROW_3) > 0) * 2)
+            + (((bit&ROW_4) > 0) * 3)
+            + (((bit&ROW_5) > 0) * 4)
+            + (((bit&ROW_6) > 0) * 5)
+            + (((bit&ROW_7) > 0) * 6)
+            + (((bit&ROW_8) > 0) * 7);
+    }
+
+    int getCol() {
+        return 
+            (((bit&COL_1) > 0) * 0)
+            + (((bit&COL_2) > 0) * 1)
+            + (((bit&COL_3) > 0) * 2)
+            + (((bit&COL_4) > 0) * 3)
+            + (((bit&COL_5) > 0) * 4)
+            + (((bit&COL_6) > 0) * 5)
+            + (((bit&COL_7) > 0) * 6)
+            + (((bit&COL_8) > 0) * 7);
     }
 
     static Square fromStr(std::string str) {
-        Square square;
-        square.col = (str.data()[0] - 'a')/2;
-        square.row = '8' - str.data()[1];
-        return square;
+
+        return fromCoords('8' - str.data()[1], (str.data()[0] - 'a')/2);
     }
 
     static Square fromBit(uint32_t board) {
         Square square;
 
-        if (board == 0) return square;
-
-        while (!(board & 15)) {
-            square.row++;
-            board = board >> 4;
-        }
-
-        while (!(board & 1)) {
-            square.col++;
-            board = board >> 1;
-        }
+        square.bit = board;
 
         return square;
     }
 
-    static std::vector<Square> fromBits(uint32_t board) {
-        std::vector<Square> squares;
-        int r = 0;
-        int c = 0;
-
-        while (board != 0) {
-            if (board&1 == 1) squares.push_back(fromCoords(r, c));
-            c++;
-            if (c == 4) {
-                c = 0;
-                r++;
-            }
-        }
-        return squares;
-    }
-
     static Square fromCoords(int row, int col) {
         Square square;
-        square.row = row;
-        square.col = col;
+        square.bit = (1<<(row*4 + col));
         return square;
     }
 
     Square transform(bool left, bool down) {
         return Square::fromBit(
             transformBits(
-                getBit(),
+                bit,
                 left,
                 down
             ));
@@ -549,24 +562,20 @@ class Board {
         Square square;
         uint32_t jumps = getJumps();
         std::vector<std::vector<Square>> moves;
-        if (jumps > 0)
-            for (square.row = 0; square.row < 8; square.row++) {
-                for (square.col = 0; square.col < 4; square.col++) {
-                    if ((square.getBit() & jumps) > 0) {
-                        std::vector<std::vector<Square>> toAdd = getJumps(square);
-                        moves.insert(moves.end(), toAdd.begin(), toAdd.end());
-                    }
+        if (jumps > 0) 
+            for (square.bit = 1; square.bit > 0; square.bit = square.bit<<1) {
+                if ((square.getBit() & jumps) > 0) {
+                    std::vector<std::vector<Square>> toAdd = getJumps(square);
+                    moves.insert(moves.end(), toAdd.begin(), toAdd.end());
                 }
             }
         
         else {
             uint32_t slides = getSlides();
-            for (square.row = 0; square.row < 8; square.row++) {
-                for (square.col = 0; square.col < 4; square.col++) {
-                    if ((square.getBit() & slides) > 0) {
-                        std::vector<std::vector<Square>> toAdd = getSlides(square);
-                        moves.insert(moves.end(), toAdd.begin(), toAdd.end());
-                    }
+            for (square.bit = 1; square.bit > 0; square.bit = square.bit<<1) {
+                if ((square.getBit() & slides) > 0) {
+                    std::vector<std::vector<Square>> toAdd = getSlides(square);
+                    moves.insert(moves.end(), toAdd.begin(), toAdd.end());
                 }
             }
         }
@@ -769,18 +778,16 @@ class Board {
     }
 
     static bool isJump(Square start, Square end) {
-        return (3 + start.row - end.row) & 1;
+        return (3 + start.getRow() - end.getRow()) & 1;
     }
 
     
     static Square getJumpedSq(Square start, Square end) {
-        
         return Square::fromBit(
-            start.getBit() 
-            <<  (4*(start.row < end.row))//modify vertical direction of jump (down the board)
-            >> (3 + ((1*(start.col >= end.col))) + (((start.row+1)&1)*(start.col != end.col)))//evaluate horizontal direction of jump (up the board)
-            <<  (4*(start.row < end.row)));//finish vertical correction (to not overflow)
-
+            transformBits(
+                start.bit, 
+                start.getCol() >= end.getCol(), 
+                start.getRow() < end.getRow()));
     }
 
     void doMove(std::vector<Square> move) {
@@ -1447,7 +1454,44 @@ void timetest2() {
     std::cout << "\n old: " << oldTime << "\tnew: " << newTime;
     std::cout  <<   "\n\n----------------------------\n";
 }
-    
+
+int jumpSqUnitTest() {
+    Board board;
+    std::string in;
+    Square start;
+    Square end;
+    Square jumped;
+
+    while (true) {
+        std::cout << "Pick a starting square: ";
+        std::cin >> in;
+        start = Square::fromStr(in);
+        
+        std::cout << "Pick a destination square: ";
+        std::cin >> in;
+        end = Square::fromStr(in);
+
+        while (true) {
+            for (int i = 0; i < 4; i++) {
+                jumped = Board::getJumpedSq(start, end);
+                std::cout << Board::fromData(start.getBit() + end.getBit(), jumped.getBit(), jumped.getBit(), 1).toString();
+
+                start.bit = start.bit << 1;
+                end.bit = end.bit << 1;
+            }
+            std::cin >> in;
+            std::cout << "---------------------------------\n";
+        }
+        // for (int i = 0; i < 4; i++) {
+        //     jumped = Board::getJumpedSq(start, end);
+        //     Board::fromData(start.getBit() + end.getBit(), jumped.getBit(), jumped.getBit()).print();
+
+        //     start.col++;
+        //     end.col++;
+        // }
+    }
+}
+        
 int main() {
-    branchlessConversionTest();
+    jumpSqUnitTest();
 }
