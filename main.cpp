@@ -1454,44 +1454,7 @@ void timetest2() {
     std::cout << "\n old: " << oldTime << "\tnew: " << newTime;
     std::cout  <<   "\n\n----------------------------\n";
 }
-
-int jumpSqUnitTest() {
-    Board board;
-    std::string in;
-    Square start;
-    Square end;
-    Square jumped;
-
-    while (true) {
-        std::cout << "Pick a starting square: ";
-        std::cin >> in;
-        start = Square::fromStr(in);
-        
-        std::cout << "Pick a destination square: ";
-        std::cin >> in;
-        end = Square::fromStr(in);
-
-        while (true) {
-            for (int i = 0; i < 4; i++) {
-                jumped = Board::getJumpedSq(start, end);
-                std::cout << Board::fromData(start.getBit() + end.getBit(), jumped.getBit(), jumped.getBit(), 1).toString();
-
-                start.bit = start.bit << 1;
-                end.bit = end.bit << 1;
-            }
-            std::cin >> in;
-            std::cout << "---------------------------------\n";
-        }
-        // for (int i = 0; i < 4; i++) {
-        //     jumped = Board::getJumpedSq(start, end);
-        //     Board::fromData(start.getBit() + end.getBit(), jumped.getBit(), jumped.getBit()).print();
-
-        //     start.col++;
-        //     end.col++;
-        // }
-    }
-}
-        
+  
 int main() {
-    jumpSqUnitTest();
+    branchlessConversionTest();
 }
