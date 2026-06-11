@@ -192,7 +192,15 @@ class Board {
     }
 
     uint64_t hash() {
-        return (pieces[0] | (((uint64_t)pieces[1])<<31)) ^ hasher(std::to_string(kings)) ^ (activePlayer == WHITE);
+        return 
+            hasher(
+                std::to_string(kings) 
+                + std::to_string(pieces[0]) 
+                + std::to_string(pieces[1]) 
+                + std::to_string(activePlayer) 
+                + std::to_string(activePlayer));
+                
+        //(pieces[0] | (((uint64_t)pieces[1])<<31)) ^ hasher(std::to_string(kings)) ^ (activePlayer == WHITE);
     }
 
     bool isEquivalent(Board b) {
@@ -929,17 +937,17 @@ class Board {
                         allSearchedPositions.insert({cont->hash(), cont});
                     }
                     else {
-                        if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
-                            cont = allSearchedPositions[cont->hash()];
-                        else {
-                            cont->evaluation = cont->evaluate();
-                            // std::cout 
-                            // << "\nTRANSPOSE MISS: w:" << cont->pieces[0] 
-                            // << " b:" << cont->pieces[1] 
-                            // << " k: " << cont->kings 
-                            // << " h:" << cont->hash() 
-                            // << " hk:" << hasher(std::to_string(cont->kings));
-                        }
+                        // if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
+                        cont = allSearchedPositions[cont->hash()];
+                        // else {
+                        //     cont->evaluation = cont->evaluate();
+                        //     std::cout 
+                        //     << "\nTRANSPOSE MISS: w:" << cont->pieces[0] 
+                        //     << " b:" << cont->pieces[1] 
+                        //     << " k: " << cont->kings 
+                        //     << " h:" << cont->hash() 
+                        //     << " hk:" << hasher(std::to_string(cont->kings));
+                        // }
                     }
 
                     if (cont->evaluation > maxEval) {
@@ -988,17 +996,17 @@ class Board {
                         allSearchedPositions.insert({cont->hash(), cont});
                     }
                     else {
-                        if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
-                            cont = allSearchedPositions[cont->hash()];
-                        else {
-                            cont->evaluation = cont->evaluate();
-                            // std::cout 
-                            // << "\nTRANSPOSE MISS: w:" << cont->pieces[0] 
-                            // << " b:" << cont->pieces[1] 
-                            // << " k: " << cont->kings 
-                            // << " h:" << cont->hash() 
-                            // << " hk:" << hasher(std::to_string(cont->kings));
-                        }
+                        // if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
+                        cont = allSearchedPositions[cont->hash()];
+                        // else {
+                        //     cont->evaluation = cont->evaluate();
+                        //     std::cout 
+                        //     << "\nTRANSPOSE MISS: w:" << cont->pieces[0] 
+                        //     << " b:" << cont->pieces[1] 
+                        //     << " k: " << cont->kings 
+                        //     << " h:" << cont->hash() 
+                        //     << " hk:" << hasher(std::to_string(cont->kings));
+                        // }
                     }
 
                     if (cont->evaluation < minEval) {
