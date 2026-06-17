@@ -42,6 +42,8 @@
 #define CENTRAL_SQS (~(FIRST_ROW | LAST_ROW | LEFT_EDGE | RIGHT_EDGE))
 #define CENTRALER_SQS ((3<<9) + (3<<13) + (3<<17) + (3<<21))
 
+const static int nibbleLookupTable[16] = {0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4};
+
 class Timer
 {
 private:
@@ -65,10 +67,7 @@ public:
 
 // TODO: write 'input' function. Takes in a list of possible inputs and waits for one. If possible inputs are 1, takes in an input to nowhere.
 // TODO: Consider replacing addition with or operators? Comes into play in finding moveable pieces, but might also come up elsewhere
-class Board;
-const static int nibbleLookupTable[16] = {0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4};
-static std::hash<std::string> hasher;
-static std::unordered_map<uint64_t, Board*> allSearchedPositions;
+
 
 uint32_t transformBits(uint32_t bit, bool left, bool down) {
     uint32_t transableBits = bit & ~(RIGHT_EDGE>>(left*7)) & ~(FIRST_ROW<<(down*28));
@@ -144,32 +143,14 @@ class Square {
     }
 };
 
-class Board {
-  public:
-    uint32_t pieces[2] = {(1<<12)-1, (4293918720U)};//trust ig - used to be ~((1<<20)-1) but gnu got mad
-    uint32_t kings = 0;
-    int activePlayer = WHITE;
+class Board;
 
-    std::vector<Board*> continuations;
-    int evaluation;
-    int depth = 0;
-    
-    Board() {};
-    Board(uint32_t white, uint32_t black, uint32_t kings, int activePlayer) {
-        this->pieces[WHITE] = white;
-        this->pieces[BLACK] = black;
-        this->kings = kings;
-        this->activePlayer = activePlayer;
-    }
-
-    static Board fromData(uint32_t white, uint32_t black, uint32_t kings, int activePlayer) {
-        return Board(white, black, kings, activePlayer);
-    }
-
-    std::string toString(uint32_t highlight) {
-        uint32_t tempWhite = pieces[WHITE];
-        uint32_t tempBlack = pieces[BLACK];
-        uint32_t tempKings = kings;
+static class BoardUI {
+public:
+    static std::string toString(Board board, uint32_t highlight) {
+        uint32_t tempWhite = board.pieces[WHITE];
+        uint32_t tempBlack = board.pieces[BLACK];
+        uint32_t tempKings = board.kings;
         std::string str = "";
 
         for (int i = 0; i < 8; i++) {
@@ -200,8 +181,234 @@ class Board {
         return str;
     }
 
-    std::string toString() {
-        return toString(0);
+    static std::string toString(Board board) {
+        return toString(board, 0);
+    }
+
+    
+
+    static bool isValidStart(Board board, Square square) {
+        return (board.getMoveablePieces() & square.getBit()) > 0;
+    }
+
+    static bool isValidPartialMove(Board board, std::vector<Square> partialMove) {
+        //if the move is a valid slide, return true.
+        if (partialMove.size() < 2) return false;
+
+        bool isValidSlide = (((transformBits(
+                        partialMove[0].getBit(),
+                        true, 
+                        board.activePlayer == WHITE) 
+                    + transformBits(
+                        partialMove[0].getBit(),
+                        false, 
+                        board.activePlayer == WHITE))
+                + ((transformBits(
+                        partialMove[0].getBit(),
+                        true, 
+                        board.activePlayer != WHITE) 
+                    + transformBits(
+                        partialMove[0].getBit(),
+                        false, 
+                        board.activePlayer != WHITE))
+                    * ((partialMove[0].getBit() & board.kings) > 0)))
+            & ~board.pieces[0]
+            & ~board.pieces[1]
+            & partialMove[1].getBit())
+            > 0;
+        //cycle the board through each move.
+        Board branchedBoard = board.branch();
+        bool isValidJump = true;
+
+        for (int i = 0; i < partialMove.size() - 1; i++) {
+
+            uint32_t forwardDests = (
+                    transformBits(
+                        transformBits(
+                            partialMove[i].getBit(),
+                            true, 
+                            board.activePlayer == WHITE),
+                        true,
+                        board.activePlayer == WHITE) 
+                    + 
+                    transformBits(
+                        transformBits(
+                            partialMove[i].getBit(),
+                            false, 
+                            board.activePlayer == WHITE),
+                        false,
+                        board.activePlayer == WHITE)
+                    );
+
+            uint32_t backwardsDests = (
+                    transformBits(
+                        transformBits(
+                            partialMove[i].getBit(),
+                            true, 
+                            board.activePlayer != WHITE),
+                        true,
+                        board.activePlayer != WHITE) 
+                    + 
+                    transformBits(
+                        transformBits(
+                            partialMove[i].getBit(),
+                            false, 
+                            board.activePlayer != WHITE),
+                        false,
+                        board.activePlayer != WHITE)
+                    );
+
+            uint32_t isKing = (partialMove[i].getBit() & branchedBoard.kings);
+
+            uint32_t possibleDests = forwardDests
+                + (backwardsDests * (isKing > 0));
+
+            uint32_t emptyDests = ~branchedBoard.pieces[0] & ~branchedBoard.pieces[1];
+
+            uint32_t validDests = possibleDests & emptyDests;
+
+            uint32_t dest = partialMove[i+1].getBit();
+
+            bool isValidJumpDest = 
+                (validDests
+                & dest)
+                > 0;
+
+            bool hasValidTarget = (Board::getJumpedSq(partialMove[i], partialMove[i+1]).getBit()
+                & branchedBoard.pieces[(board.activePlayer+1)&1])
+                > 0;
+
+            isValidJump &= isValidJumpDest && hasValidTarget;
+            branchedBoard.doMove(partialMove[i], partialMove[i+1]);
+        }
+
+        return isValidSlide || isValidJump;
+
+    }
+
+    static bool isValidMove(Board board, std::vector<Square> move) {
+        Square lastEnd = move[move.size()-1];
+
+        if (move.size() < 2 || !Board::isJump(move[move.size()-2], lastEnd)) {
+            return isValidPartialMove(board, move);
+        }
+
+        Board branchedBoard = board.branch(move);
+
+        bool canJumpLeft = 
+            //destination is empty
+                (transformBits(
+                    transformBits(
+                        lastEnd.getBit(),
+                        true,
+                        board.activePlayer == WHITE),
+                    true,
+                    board.activePlayer == WHITE) 
+                & ~branchedBoard.pieces[0] 
+                & ~branchedBoard.pieces[1])
+                > 0
+            && // has jumpable piece
+                (transformBits(
+                    lastEnd.getBit(),
+                    true,
+                    board.activePlayer == WHITE) 
+                & branchedBoard.pieces[(board.activePlayer+1)&1])
+                > 0;
+
+        bool canJumpRight = 
+            //destination is empty
+                (transformBits(
+                    transformBits(
+                        lastEnd.getBit(),
+                        false,
+                        board.activePlayer == WHITE),
+                    false,
+                    board.activePlayer == WHITE) 
+                & ~branchedBoard.pieces[0] 
+                & ~branchedBoard.pieces[1])
+                > 0
+            && // has jumpable piece
+                (transformBits(
+                    lastEnd.getBit(),
+                    false,
+                    board.activePlayer == WHITE) 
+                & branchedBoard.pieces[(board.activePlayer+1)&1])
+                > 0;
+
+        bool canJumpBackLeft = 
+            // is king
+            ((lastEnd.getBit() & branchedBoard.kings) > 0)
+            && // destination is empty
+                (transformBits(
+                    transformBits(
+                        lastEnd.getBit(),
+                        true,
+                        board.activePlayer != WHITE),
+                    true,
+                    board.activePlayer != WHITE) 
+                & ~branchedBoard.pieces[0] 
+                & ~branchedBoard.pieces[1])
+                > 0
+            && // has jumpable piece
+                (transformBits(
+                    lastEnd.getBit(),
+                    true,
+                    board.activePlayer != WHITE) 
+                & branchedBoard.pieces[(board.activePlayer+1)&1])
+                > 0;
+
+        bool canJumpBackRight =
+            // is king
+            ((lastEnd.getBit() & branchedBoard.kings) > 0)
+            && // destination is empty
+                (transformBits(
+                    transformBits(
+                        lastEnd.getBit(),
+                        false,
+                        board.activePlayer != WHITE),
+                    false,
+                    board.activePlayer != WHITE) 
+                & ~branchedBoard.pieces[0] 
+                & ~branchedBoard.pieces[1])
+                > 0
+            && // has jumpable piece
+                (transformBits(
+                    lastEnd.getBit(),
+                    false,
+                    board.activePlayer != WHITE) 
+                & branchedBoard.pieces[(board.activePlayer+1)&1])
+                > 0;
+
+        return !(canJumpLeft || canJumpRight || canJumpBackLeft || canJumpBackRight) && isValidPartialMove(board, move);
+    }
+};
+
+class Board {
+  public:
+
+    static std::hash<std::string> hasher;
+    static std::unordered_map<uint64_t, Board*> allSearchedPositions;
+
+  public:
+
+    uint32_t pieces[2] = {(1<<12)-1, (4293918720U)};//trust ig - used to be ~((1<<20)-1) but gnu got mad
+    uint32_t kings = 0;
+    int activePlayer = WHITE;
+
+    std::vector<Board*> continuations;
+    int evaluation;
+    int depth = 0;
+    
+    Board() {};
+    Board(uint32_t white, uint32_t black, uint32_t kings, int activePlayer) {
+        this->pieces[WHITE] = white;
+        this->pieces[BLACK] = black;
+        this->kings = kings;
+        this->activePlayer = activePlayer;
+    }
+
+    static Board fromData(uint32_t white, uint32_t black, uint32_t kings, int activePlayer) {
+        return Board(white, black, kings, activePlayer);
     }
 
     uint64_t hash() {
@@ -216,8 +423,8 @@ class Board {
         //(pieces[0] | (((uint64_t)pieces[1])<<31)) ^ hasher(std::to_string(kings)) ^ (activePlayer == WHITE);
     }
 
-    bool isEquivalent(Board b) {
-        return (pieces[0] == b.pieces[0]) && (pieces[1] == b.pieces[1]) && (kings == b.kings);
+    bool isEquivalent(Board b) {//unused
+        return (pieces[0] == b.pieces[0]) && (pieces[1] == b.pieces[1]) && (kings == b.kings) && (activePlayer = b.activePlayer);
     }
 
     uint32_t getJumps() {
@@ -581,207 +788,11 @@ class Board {
         }
         return moves;
     }
-
-    bool isValidStart(Square square) {
-        return (getMoveablePieces() & square.getBit()) > 0;
-    }
-
-    bool isValidPartialMove(std::vector<Square> partialMove) {
-        //if the move is a valid slide, return true.
-        if (partialMove.size() < 2) return false;
-
-        bool isValidSlide = (((transformBits(
-                        partialMove[0].getBit(),
-                        true, 
-                        activePlayer == WHITE) 
-                    + transformBits(
-                        partialMove[0].getBit(),
-                        false, 
-                        activePlayer == WHITE))
-                + ((transformBits(
-                        partialMove[0].getBit(),
-                        true, 
-                        activePlayer != WHITE) 
-                    + transformBits(
-                        partialMove[0].getBit(),
-                        false, 
-                        activePlayer != WHITE))
-                    * ((partialMove[0].getBit() & kings) > 0)))
-            & ~pieces[0]
-            & ~pieces[1]
-            & partialMove[1].getBit())
-            > 0;
-        //cycle the board through each move.
-        Board branchedBoard = branch();
-        bool isValidJump = true;
-
-        for (int i = 0; i < partialMove.size() - 1; i++) {
-
-            uint32_t forwardDests = (
-                    transformBits(
-                        transformBits(
-                            partialMove[i].getBit(),
-                            true, 
-                            activePlayer == WHITE),
-                        true,
-                        activePlayer == WHITE) 
-                    + 
-                    transformBits(
-                        transformBits(
-                            partialMove[i].getBit(),
-                            false, 
-                            activePlayer == WHITE),
-                        false,
-                        activePlayer == WHITE)
-                    );
-
-            uint32_t backwardsDests = (
-                    transformBits(
-                        transformBits(
-                            partialMove[i].getBit(),
-                            true, 
-                            activePlayer != WHITE),
-                        true,
-                        activePlayer != WHITE) 
-                    + 
-                    transformBits(
-                        transformBits(
-                            partialMove[i].getBit(),
-                            false, 
-                            activePlayer != WHITE),
-                        false,
-                        activePlayer != WHITE)
-                    );
-
-            uint32_t isKing = (partialMove[i].getBit() & branchedBoard.kings);
-
-            uint32_t possibleDests = forwardDests
-                + (backwardsDests * (isKing > 0));
-
-            uint32_t emptyDests = ~branchedBoard.pieces[0] & ~branchedBoard.pieces[1];
-
-            uint32_t validDests = possibleDests & emptyDests;
-
-            uint32_t dest = partialMove[i+1].getBit();
-
-            bool isValidJumpDest = 
-                (validDests
-                & dest)
-                > 0;
-
-            bool hasValidTarget = (getJumpedSq(partialMove[i], partialMove[i+1]).getBit()
-                & branchedBoard.pieces[(activePlayer+1)&1])
-                > 0;
-
-            isValidJump &= isValidJumpDest && hasValidTarget;
-            branchedBoard.doMove(partialMove[i], partialMove[i+1]);
-        }
-
-        return isValidSlide || isValidJump;
-
-    }
-
-    bool isValidMove(std::vector<Square> move) {
-        Square lastEnd = move[move.size()-1];
-
-        if (move.size() < 2 || !isJump(move[move.size()-2], lastEnd)) {
-            return isValidPartialMove(move);
-        }
-
-        Board branchedBoard = branch(move);
-
-        bool canJumpLeft = 
-            //destination is empty
-                (transformBits(
-                    transformBits(
-                        lastEnd.getBit(),
-                        true,
-                        activePlayer == WHITE),
-                    true,
-                    activePlayer == WHITE) 
-                & ~branchedBoard.pieces[0] 
-                & ~branchedBoard.pieces[1])
-                > 0
-            && // has jumpable piece
-                (transformBits(
-                    lastEnd.getBit(),
-                    true,
-                    activePlayer == WHITE) 
-                & branchedBoard.pieces[(activePlayer+1)&1])
-                > 0;
-
-        bool canJumpRight = 
-            //destination is empty
-                (transformBits(
-                    transformBits(
-                        lastEnd.getBit(),
-                        false,
-                        activePlayer == WHITE),
-                    false,
-                    activePlayer == WHITE) 
-                & ~branchedBoard.pieces[0] 
-                & ~branchedBoard.pieces[1])
-                > 0
-            && // has jumpable piece
-                (transformBits(
-                    lastEnd.getBit(),
-                    false,
-                    activePlayer == WHITE) 
-                & branchedBoard.pieces[(activePlayer+1)&1])
-                > 0;
-
-        bool canJumpBackLeft = 
-            // is king
-            ((lastEnd.getBit() & branchedBoard.kings) > 0)
-            && // destination is empty
-                (transformBits(
-                    transformBits(
-                        lastEnd.getBit(),
-                        true,
-                        activePlayer != WHITE),
-                    true,
-                    activePlayer != WHITE) 
-                & ~branchedBoard.pieces[0] 
-                & ~branchedBoard.pieces[1])
-                > 0
-            && // has jumpable piece
-                (transformBits(
-                    lastEnd.getBit(),
-                    true,
-                    activePlayer != WHITE) 
-                & branchedBoard.pieces[(activePlayer+1)&1])
-                > 0;
-
-        bool canJumpBackRight =
-            // is king
-            ((lastEnd.getBit() & branchedBoard.kings) > 0)
-            && // destination is empty
-                (transformBits(
-                    transformBits(
-                        lastEnd.getBit(),
-                        false,
-                        activePlayer != WHITE),
-                    false,
-                    activePlayer != WHITE) 
-                & ~branchedBoard.pieces[0] 
-                & ~branchedBoard.pieces[1])
-                > 0
-            && // has jumpable piece
-                (transformBits(
-                    lastEnd.getBit(),
-                    false,
-                    activePlayer != WHITE) 
-                & branchedBoard.pieces[(activePlayer+1)&1])
-                > 0;
-
-        return !(canJumpLeft || canJumpRight || canJumpBackLeft || canJumpBackRight) && isValidPartialMove(move);
-    }
-
+    
     static bool isJump(Square start, Square end) {
         return (3 + start.getRow() - end.getRow()) & 1;
     }
 
-    
     static Square getJumpedSq(Square start, Square end) {
         return Square::fromBit(
             transformBits(
@@ -1047,11 +1058,25 @@ class Board {
         return this->evaluation;
     }
 
+    int quiesenceMax(int depth, int alpha, int beta) {
+
+    }
+
+    int quiesenceMin(int depth, int alpha, int beta) {
+        
+    }
+
     Board findBestContinuation(int depth) {
         std::cout << "\nBranched Iterations: " << depth - this->depth;
 
-        if (activePlayer == WHITE) iterateMax(depth, -100000000, 100000000);
-        else iterateMin(depth, -100000000, 100000000);
+        if (activePlayer == WHITE) {
+            iterateMax(depth, -100000000, 100000000);
+            quiesenceMax(depth, -100000000, 100000000);   
+        }
+        else {
+            iterateMin(depth, -100000000, 100000000);
+            quiesenceMin(depth, -100000000, 100000000);
+        }
 
         Board bestCont;
         double bestEval = 100000000 * (1-(2*(activePlayer==WHITE)));
@@ -1195,7 +1220,7 @@ int gameLoop() {
     std::vector<Square> userMove;
     
     while (!board.gameOver()) {
-        std::cout << board.toString(board.getMoveablePieces());
+        std::cout << BoardUI::toString(board, board.getMoveablePieces());
         in = "";
         userMove.clear();
 
@@ -1203,7 +1228,7 @@ int gameLoop() {
             << (board.toMove() == WHITE ? "X" : "O") << " TO MOVE\n"
             << "\nPick a piece to move: ";
         std::cin >> in;
-        while (!board.isValidStart(Square::fromStr(in))) {
+        while (!BoardUI::isValidStart(board, Square::fromStr(in))) {
             std::cout << "Pick a moveable piece: ";
             std::cin >> in;
         }
@@ -1212,19 +1237,19 @@ int gameLoop() {
         std::cout << "Pick a destination: ";
         std::cin >> in;
         userMove.push_back(Square::fromStr(in));
-        while (!board.isValidPartialMove(userMove)) {
+        while (!BoardUI::isValidPartialMove(board, userMove)) {
             std::cout << "Pick a valid destination: ";
             std::cin >> in;
             userMove[1] = Square::fromStr(in);
         }
 
-        while (!board.isValidMove(userMove)) {
-            std::cout << board.branch(userMove).toString();
+        while (!BoardUI::isValidMove(board, userMove)) {
+            std::cout << BoardUI::toString(board.branch(userMove));
             std::cout << "Jump! Pick another destination: ";
             std::cin >> in;
             userMove.push_back(Square::fromStr(in));
 
-            while (!board.isValidPartialMove(userMove)) {
+            while (!BoardUI::isValidPartialMove(board, userMove)) {
                 std::cout << "Pick a valid destination: ";
                 std::cin >> in;
                 userMove[userMove.size()-1] = Square::fromStr(in);
@@ -1232,7 +1257,7 @@ int gameLoop() {
         }
         board.doMove(userMove);
     }
-    std::cout << board.toString()
+    std::cout << BoardUI::toString(board)
               << "\n\n|---------------------------|\n"
               << "|     GAME OVER: " << (board.toMove() == WHITE ? "O" : "X") << " WINS     |" 
               << "\n|---------------------------|\n";
@@ -1251,17 +1276,17 @@ int branchedvbranchless() {
         if (board.toMove() != WHITE) {
             std::vector<Square> botMove = botAB.findBestMove(6, board);
             board = board.commitMove(botMove);
-            std::cout << board.toString(botMove[0].getBit() + botMove[botMove.size()-1].getBit())
+            std::cout << BoardUI::toString(board, botMove[0].getBit() + botMove[botMove.size()-1].getBit())
                 << "Move played!\n";
         }
         else {
             Board newBoard = board.findBestContinuation(board.depth == 0 ? 8 : 12);
-            std::cout << newBoard.toString(newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
+            std::cout << BoardUI::toString(newBoard, newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
                 << "Move played!\n";
             board = newBoard;
         }
     }
-    std::cout << board.toString()
+    std::cout << BoardUI::toString(board)
               << "\n\n|---------------------------|\n"
               << "|  GAME OVER: " << (board.toMove() != WHITE ? "BRANCH" : "NO BRA") << " WINS   |" 
               << "\n|---------------------------|\n";
@@ -1279,12 +1304,12 @@ int branchlessConversionTest() {
             << "Thinking...\n";
 
         Board newBoard = board.findBestContinuation(board.depth == 0 ? 12 : 14);
-        std::cout << newBoard.toString(newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
+        std::cout << BoardUI::toString(newBoard, newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
             << "Move played!\n";
         board = newBoard;
         
     }
-    std::cout << board.toString()
+    std::cout << BoardUI::toString(board)
               << "\n\n|---------------------------|\n"
               << "|     GAME OVER: " << (board.toMove() == WHITE ? "O" : "X") << " WINS     |" 
               << "\n|---------------------------|\n";
@@ -1305,12 +1330,12 @@ void genRandomPos() {
         if (board.toMove() == WHITE) {
             std::vector<Square> botMove = botAB.findBestMove(4, board);
             board = board.commitMove(botMove);
-            std::cout << board.toString(botMove[0].getBit() + botMove[botMove.size()-1].getBit())
+            std::cout << BoardUI::toString(board, botMove[0].getBit() + botMove[botMove.size()-1].getBit())
                 << "Move played!\n";
         }
         else {
             Board newBoard = board.findBestContinuation(board.depth == 0 ? 8 : 12);
-            std::cout << newBoard.toString(newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
+            std::cout << BoardUI::toString(newBoard, newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
                 << "Move played!\n";
             board = newBoard;
         }
@@ -1318,8 +1343,8 @@ void genRandomPos() {
 
     while (testPositions.size() < 20) {
         srand(std::chrono::steady_clock::now().time_since_epoch().count());
-        int selectPos = rand() % allSearchedPositions.size();
-        for (std::pair<uint64_t, Board*> pos : allSearchedPositions) {
+        int selectPos = rand() % Board::allSearchedPositions.size();
+        for (std::pair<uint64_t, Board*> pos : Board::allSearchedPositions) {
             if (selectPos == 0) {
                 testPositions.push_back(*pos.second);
                 break;
@@ -1328,7 +1353,7 @@ void genRandomPos() {
         }
     }
 
-    std::cout << board.toString()
+    std::cout << BoardUI::toString(board)
               << "\n\n|----------------------------|\n"
               <<     "|  10 MOVE SAMPLE GENERATED  |" 
               <<   "\n|----------------------------|\n";
@@ -1384,25 +1409,25 @@ void timeTest() {
 
     for (Board pos : testPositions) {
         std::cout << "-------------------------------------\n"
-                  << "FINDING BEST MOVE:\n" << pos.toString();
+                  << "FINDING BEST MOVE:\n" << BoardUI::toString(pos);
 
         Board cleanBoard = pos;
 
         t.reset();
         std::cout << "\n OLD ALGORITHM:";
         Board newBoardOld = cleanBoard.findBestContinuation(12);
-        std::cout << newBoardOld.toString(newBoardOld.pieces[pos.toMove()] ^ pos.pieces[pos.toMove()])
+        std::cout << BoardUI::toString(newBoardOld, newBoardOld.pieces[pos.toMove()] ^ pos.pieces[pos.toMove()])
             << "Move found!\n";
         double oldTime = t.elapsed();
-        allSearchedPositions.clear();
+        Board::allSearchedPositions.clear();
 
         t.reset();
         std::cout << "\n NEW ALGORITHM:";
         Board newBoard = pos.findBestContinuation(12);
-        std::cout << newBoard.toString(newBoard.pieces[pos.toMove()] ^ pos.pieces[pos.toMove()])
+        std::cout << BoardUI::toString(newBoard, newBoard.pieces[pos.toMove()] ^ pos.pieces[pos.toMove()])
             << "Move found!\n";
         double newTime = t.elapsed();
-        allSearchedPositions.clear();
+        Board::allSearchedPositions.clear();
 
         timeDeltas.push_back({oldTime, newTime});
     }
@@ -1434,14 +1459,14 @@ void timetest2() {
 
     t.reset();
     std::cout << "\n OLD ALGORITHM:";   
-    for (std::pair<uint64_t, Board*> pos : allSearchedPositions) {
+    for (std::pair<uint64_t, Board*> pos : Board::allSearchedPositions) {
         pos.second->evalOld();
     }
     double oldTime = t.elapsed();
 
     t.reset();
     std::cout << "\n NEW ALGORITHM:";
-    for (std::pair<uint64_t, Board*> pos : allSearchedPositions) {
+    for (std::pair<uint64_t, Board*> pos : Board::allSearchedPositions) {
         pos.second->evaluate();
     }
     double newTime = t.elapsed();
@@ -1454,7 +1479,7 @@ void timetest2() {
     std::cout << "\n old: " << oldTime << "\tnew: " << newTime;
     std::cout  <<   "\n\n----------------------------\n";
 }
-  
+
 int main() {
     branchlessConversionTest();
 }
