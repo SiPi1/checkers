@@ -5,6 +5,7 @@
 #include <string>
 #include <unordered_map>
 #include <random>
+#include <atomic>
 
 #include "bitmanip.h"
 
@@ -12,7 +13,7 @@ class Board {
   public:
 
     static std::hash<std::string> hasher;
-    static std::unordered_map<uint64_t, Board*> allSearchedPositions;
+    static std::unordered_map<uint64_t, Board*> allSearchedPositions;//potentially make this atomic
 
     uint32_t pieces[2] = {(1<<12)-1, (4293918720U)};//trust ig - used to be ~((1<<20)-1) but gnu got mad
     uint32_t kings = 0;
@@ -74,6 +75,10 @@ class Board {
     int iterateMax(int depth, int alpha, int beta);
 
     int iterateMin(int depth, int alpha, int beta);
+
+    int iterateMaxThreaded(int depth, std::atomic<int> *alpha, std::atomic<int> *beta);
+
+    int iterateMinThreaded(int depth, std::atomic<int> *alpha, std::atomic<int> *beta);
 
     int quiesenceMax(int depth, int alpha, int beta);
 

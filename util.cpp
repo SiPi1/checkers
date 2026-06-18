@@ -10,6 +10,12 @@ double Timer::elapsed() const
     return std::chrono::duration_cast<Second>(Clock::now() - m_beg).count();
 }
 
+void Timer::wait(double secs) {
+    std::chrono::time_point<Clock> m_beg { Clock::now() };
+
+    while (std::chrono::duration_cast<Second>(Clock::now() - m_beg).count() < secs) {};
+}
+
 std::string BoardUI::toString(Board board, uint32_t highlight) {
     uint32_t tempWhite = board.pieces[WHITE];
     uint32_t tempBlack = board.pieces[BLACK];

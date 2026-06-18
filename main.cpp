@@ -103,7 +103,7 @@ int branchlessConversionTest() {
         std::cout << BoardUI::toString(newBoard, newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
             << "Move played!\n";
         board = newBoard;
-        
+        Timer::wait(0.5);
     }
     std::cout << BoardUI::toString(board)
               << "\n\n|---------------------------|\n"

@@ -15,6 +15,8 @@ public:
 	void reset();
 
 	double elapsed() const;
+
+	static void wait(double secs);
 };
 
 #include <string>
