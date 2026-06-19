@@ -10,7 +10,7 @@ std::unordered_map<uint64_t, Board*> Board::allSearchedPositions;
 
 //+ is white winning, - is black winning
 int Board::evalOld() {
-    if (gameOver()) return 1000000 * (1 - (2 * (activePlayer == WHITE)));
+    if (gameOver()) return evaluation;
 
     int materialBalance = 0;
     // int totalPieces = 0;
@@ -37,8 +37,8 @@ int Board::evalOld() {
 
 //+ is white winning, - is black winning
 int Board::evaluate() {
-    if (gameOver()) return 1000000 * (1 - (2 * (activePlayer == WHITE)));
-
+    if (gameOver()) 
+        return evaluation;
     int whiteScore = 0;
     int blackScore = 0;
     // int totalPieces = 0;
@@ -81,32 +81,22 @@ int Board::evaluate() {
 }
 
 int Board::iterateMax(int depth, int alpha, int beta) {
-    if (evaluation == 1000000 || evaluation == -1000000) return evaluation;
+    if (gameOver() || evaluation > 900000 || evaluation < -900000) 
+        return evaluation;
     while (this->depth < depth) {
         int maxEval = -100000000;
         if (this->continuations.size() == 0) {
+            this->repetitionCode = 0;
             std::vector<std::vector<Square>> allMoves = getAllMoves();
             
             for (int i = 0; i < allMoves.size(); i++) {
-                Board placeholder = branch(allMoves[i]);
-                Board* cont = new Board(placeholder.pieces[0], placeholder.pieces[1], placeholder.kings, placeholder.toMove());
-                if (allSearchedPositions.count(placeholder.hash()) == 0) {
-                    cont->evaluation = cont->evaluate();
-                    allSearchedPositions.insert({cont->hash(), cont});
-                }
-                else {
-                    // if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
-                    cont = allSearchedPositions[cont->hash()];
-                    // else {
-                    //     cont->evaluation = cont->evaluate();
-                    //     std::cout 
-                    //     << "\nTRANSPOSE MISS: w:" << cont->pieces[0] 
-                    //     << " b:" << cont->pieces[1] 
-                    //     << " k: " << cont->kings 
-                    //     << " h:" << cont->hash() 
-                    //     << " hk:" << hasher(std::to_string(cont->kings));
-                    // }
-                }
+                Board* cont = new Board();
+                (*cont) = branch(allMoves[i]);
+                cont->evaluation = cont->evaluate();
+
+                //Bit array of which continuations are repeated. 
+                //Helps to identify if a different sequence of repeatable moves led to the same position.
+                repetitionCode += (1<<i) * (cont->repetitionCode > 0);
 
                 if (cont->evaluation > maxEval) {
                     maxEval = cont->evaluation;
@@ -116,6 +106,41 @@ int Board::iterateMax(int depth, int alpha, int beta) {
                     continuations.emplace_back(cont);
             }
 
+        }
+        else if (this->depth == 1) {
+            for (int i = 0; i < continuations.size(); i++) {
+                Board* cont = continuations[i];
+                int eval = cont->iterateMin(this->depth, alpha, beta);
+
+                // // transpose substitution occurs here to account for repetitions.
+                // if (allSearchedPositions.count(cont->hash()) == 0) {
+                //     allSearchedPositions.insert({cont->hash(), cont});
+                // }
+                // else {
+                //     if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
+                //     cont = allSearchedPositions[cont->hash()];
+                //     else {
+                //         cont->evaluation = cont->evaluate();
+                //         std::cout 
+                //         << "\nTRANSPOSE MISS: w:" << cont->pieces[0] 
+                //         << " b:" << cont->pieces[1] 
+                //         << " k: " << cont->kings 
+                //         << " h:" << cont->hash() 
+                //         << " hk:" << hasher(std::to_string(cont->kings));
+                //     }
+                // }
+
+                if (eval > maxEval) {
+                    maxEval = eval;
+                    if (eval > alpha) {
+                        alpha = eval;
+                    }
+                    std::iter_swap(continuations.begin(), continuations.begin() + i);
+                }
+                if (eval >= beta) {
+                    i = continuations.size();
+                }
+            }
         }
         else {
             for (int i = 0; i < continuations.size(); i++) {
@@ -140,32 +165,20 @@ int Board::iterateMax(int depth, int alpha, int beta) {
 }
 
 int Board::iterateMin(int depth, int alpha, int beta) {
-    if (gameOver()) return evaluation;
+    if (gameOver() || evaluation > 900000 || evaluation < -900000) return evaluation;
     while (this->depth < depth) {
         int minEval = 100000000;
         if (this->continuations.size() == 0) {
             std::vector<std::vector<Square>> allMoves = getAllMoves();
             
             for (int i = 0; i < allMoves.size(); i++) {
-                Board placeholder = branch(allMoves[i]);
-                Board* cont = new Board(placeholder.pieces[0], placeholder.pieces[1], placeholder.kings, placeholder.toMove());
-                if (allSearchedPositions.count(placeholder.hash()) == 0) {
-                    cont->evaluation = cont->evaluate();
-                    allSearchedPositions.insert({cont->hash(), cont});
-                }
-                else {
-                    // if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
-                    cont = allSearchedPositions[cont->hash()];
-                    // else {
-                    //     cont->evaluation = cont->evaluate();
-                    //     std::cout 
-                    //     << "\nTRANSPOSE MISS: w:" << cont->pieces[0] 
-                    //     << " b:" << cont->pieces[1] 
-                    //     << " k: " << cont->kings 
-                    //     << " h:" << cont->hash() 
-                    //     << " hk:" << hasher(std::to_string(cont->kings));
-                    // }
-                }
+                Board* cont = new Board();
+                (*cont) = branch(allMoves[i]);
+                cont->evaluation = cont->evaluate();
+
+                //Bit array of which continuations are repeated. 
+                //Helps to identify if a different sequence of repeatable moves led to the same position.
+                repetitionCode += (1<<i) * (cont->repetitionCode > 0);
 
                 if (cont->evaluation < minEval) {
                     minEval = cont->evaluation;
@@ -175,6 +188,41 @@ int Board::iterateMin(int depth, int alpha, int beta) {
                     continuations.emplace_back(cont);
             }
 
+        }
+        else if (this->depth == 1) {
+            for (int i = 0; i < continuations.size(); i++) {
+                Board* cont = continuations[i];
+                int eval = cont->iterateMin(this->depth, alpha, beta);
+
+                // transpose substitution occurs here to account for repetitions.
+                // if (allSearchedPositions.count(cont->hash()) == 0) {
+                //     allSearchedPositions.insert({cont->hash(), cont});
+                // }
+                // else {
+                //     if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
+                //     cont = allSearchedPositions[cont->hash()];
+                //     else {
+                //         cont->evaluation = cont->evaluate();
+                //         std::cout 
+                //         << "\nTRANSPOSE MISS: w:" << cont->pieces[0] 
+                //         << " b:" << cont->pieces[1] 
+                //         << " k: " << cont->kings 
+                //         << " h:" << cont->hash() 
+                //         << " hk:" << hasher(std::to_string(cont->kings));
+                //     }
+                // }
+
+                if (eval < minEval) {
+                    minEval = eval;
+                    if (eval < beta) {
+                        beta = eval;
+                    }
+                    std::iter_swap(continuations.begin(), continuations.begin() + i);
+                }
+                if (eval <= alpha) {
+                    i = continuations.size();
+                }
+            }
         }
         else {
             for (int i = 0; i < continuations.size(); i++) {
@@ -216,14 +264,14 @@ Board Board::findBestContinuation(int depth) {
     else {
         iterateMin(depth, -100000000, 100000000);
         // quiesenceMin(depth, -100000000, 100000000);
-    }
+    } 
 
     Board bestCont;
     double bestEval = 100000000 * (1-(2*(activePlayer==WHITE)));
 
     if (activePlayer == WHITE) {
         for (Board* cont : continuations) {
-            double eval = (*cont).evaluation;
+            double eval = cont->evaluation;
             if (eval > bestEval) {
                 bestEval = eval;
                 bestCont = (*cont);
@@ -232,7 +280,7 @@ Board Board::findBestContinuation(int depth) {
     }
     else {
         for (Board* cont : continuations) {
-            double eval = (*cont).evaluation;
+            double eval = cont->evaluation;
             if (eval < bestEval) {
                 bestEval = eval;
                 bestCont = (*cont);

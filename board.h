@@ -13,17 +13,25 @@ class Board {
 
     static std::hash<std::string> hasher;
     static std::unordered_map<uint64_t, Board*> allSearchedPositions;
+    
 
     uint32_t pieces[2] = {(1<<12)-1, (4293918720U)};//trust ig - used to be ~((1<<20)-1) but gnu got mad
     uint32_t kings = 0;
     int activePlayer = WHITE;
+    std::vector<Board*> history;
 
     std::vector<Board*> continuations;
+    uint32_t repetitionCode = 0;
+
     int evaluation;
     int depth = 0;
     
     Board();
+
     Board(uint32_t white, uint32_t black, uint32_t kings, int activePlayer);
+
+    Board(Board board, std::vector<Square> move);
+
 
     static Board fromData(uint32_t white, uint32_t black, uint32_t kings, int activePlayer);
 
@@ -59,8 +67,9 @@ class Board {
 
     Board branch(Square start, Square end);
 
-    Board branch();
+    Board copy();
 
+    //caches winner in this->evaluation
     bool gameOver();
 
     int toMove();

@@ -80,7 +80,7 @@ bool BoardUI::isValidPartialMove(Board board, std::vector<Square> partialMove) {
         & partialMove[1].getBit())
         > 0;
     //cycle the board through each move.
-    Board branchedBoard = board.branch();
+    Board branchedBoard = board.copy();
     bool isValidJump = true;
 
     for (int i = 0; i < partialMove.size() - 1; i++) {

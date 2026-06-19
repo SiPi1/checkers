@@ -11,12 +11,14 @@
 std::hash<std::string> Board::hasher;
 
 Board::Board() {};
+
 Board::Board(uint32_t white, uint32_t black, uint32_t kings, int activePlayer) {
     this->pieces[WHITE] = white;
     this->pieces[BLACK] = black;
     this->kings = kings;
     this->activePlayer = activePlayer;
 }
+
 
 Board Board::fromData(uint32_t white, uint32_t black, uint32_t kings, int activePlayer) {
     return Board(white, black, kings, activePlayer);
@@ -28,8 +30,9 @@ uint64_t Board::hash() {
             std::to_string(kings) 
             + std::to_string(pieces[0]) 
             + std::to_string(pieces[1]) 
-            + std::to_string(activePlayer) 
-            + std::to_string(activePlayer));
+            + std::to_string(activePlayer)
+            + std::to_string(activePlayer)
+            + std::to_string(repetitionCode));
             
     //(pieces[0] | (((uint64_t)pieces[1])<<31)) ^ hasher(std::to_string(kings)) ^ (activePlayer == WHITE);
 }
@@ -413,13 +416,16 @@ Square Board::getJumpedSq(Square start, Square end) {
 }
 
 void Board::doMove(std::vector<Square> move) {
+    //execute full move
     for (int i = 0; i < move.size()-1; i++) {
         doMove(move[i], move[i+1]);
     }
+
     //promote pieces
     kings = kings | (move[move.size()-1].getBit() 
                             * ((move[move.size()-1].getBit() & PROMOTION_SQUARES) > 0));
 
+    //swap active player
     activePlayer = (activePlayer+1)&1;
 }
 
@@ -450,31 +456,61 @@ Board Board::commitMove(std::vector<Square> move) {
         if (result.pieces[0] == (*cont).pieces[0]
             && result.pieces[1] == (*cont).pieces[1]
             && result.kings == (*cont).kings) {
-            return (*cont);
+
+            // for safety
+            result = *cont;
+            result.history = this->history;
+            Board* b = new Board();
+            (*b) = *this;
+            result.history.insert(result.history.begin(), b);
+
+            return result;
         }
     }
-    return result;
+    return result;//should never reach
 }
 
 Board Board::branch(std::vector<Square> move) {
-    Board branchedBoard(pieces[WHITE], pieces[BLACK], kings, activePlayer);
+    Board branchedBoard = *this;
+
     branchedBoard.doMove(move);
+
+    Board* b = new Board();
+    (*b) = *this;
+    branchedBoard.history.insert(branchedBoard.history.begin(), b);
+
+    branchedBoard.continuations.clear();
     return branchedBoard;
 }
 
 Board Board::branch(Square start, Square end) {
-    Board branchedBoard(pieces[WHITE], pieces[BLACK], kings, activePlayer);
+    Board branchedBoard = *this;
     branchedBoard.doMove(start, end);
+    branchedBoard.continuations.clear();
     return branchedBoard;
 }
 
-Board Board::branch() {
-    Board branchedBoard(pieces[WHITE], pieces[BLACK], kings, activePlayer);
+Board Board::copy() {
+    Board branchedBoard = *this;
     return branchedBoard;
 }
 
 bool Board::gameOver() {
-    return getMoveablePieces() == 0;
+    int repCounter = 0;
+    for (Board* b : history) {
+        repCounter += 1*isEquivalent(*b);
+
+        //cheaty signal of almost-game-over, used in Board::iterate functions
+        repetitionCode += repCounter*(repetitionCode==0);
+
+        if (repCounter > 1) {
+            evaluation = 0;
+            return true;
+        }
+    }
+    uint32_t pcs = getMoveablePieces();
+    evaluation += (pcs == 0) * (1000000 * (1 - (2 * (activePlayer == WHITE))));
+    return pcs == 0;
 }
 
 int Board::toMove() {return activePlayer;}

@@ -99,7 +99,7 @@ int branchlessConversionTest() {
             << (board.toMove() != WHITE ? "BRANCHLESS" : "BRANCHED") << " TO MOVE\n"
             << "Thinking...\n";
 
-        Board newBoard = board.findBestContinuation(board.depth == 0 ? 12 : 14);
+        Board newBoard = board.findBestContinuation(board.depth == 0 ? 4 : 6);
         std::cout << BoardUI::toString(newBoard, newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
             << "Move played!\n";
         board = newBoard;
