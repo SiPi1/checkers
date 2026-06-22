@@ -39,8 +39,8 @@ int Board::evalOld() {
 int Board::evaluate() {
     if (gameOver()) return 1000000 * (1 - (2 * (activePlayer == WHITE)));
 
-    int whiteScore = 0;
-    int blackScore = 0;
+    int whiteScore = 1;// - activePlayer;
+    int blackScore = 0;// + activePlayer;
     // int totalPieces = 0;
     uint32_t tempWhite = pieces[0];
     uint32_t tempBlack = pieces[1];
@@ -55,15 +55,15 @@ int Board::evaluate() {
     while ((tempWhite | tempBlack) > 0) {
         whiteScore += 
         //material
-        ((nibbleLookupTable[tempWhite&15] + nibbleLookupTable[tempWhite&tempKings&15])<<2)
+        ((nibbleLookupTable[tempWhite&15] + nibbleLookupTable[tempWhite&tempKings&15])<<3)
         //central material
-        + nibbleLookupTable[centralWhite&15] + nibbleLookupTable[centralerWhite&15];
+        + ((nibbleLookupTable[centralWhite&15] + nibbleLookupTable[centralerWhite&15])<<1);
 
         blackScore += 
         //material
-        ((nibbleLookupTable[tempBlack&15] + nibbleLookupTable[tempBlack&tempKings&15])<<2)
+        ((nibbleLookupTable[tempBlack&15] + nibbleLookupTable[tempBlack&tempKings&15])<<3)
         //central material
-        + nibbleLookupTable[centralBlack&15] + nibbleLookupTable[centralerBlack&15];
+        + ((nibbleLookupTable[centralBlack&15] + nibbleLookupTable[centralerBlack&15])<<1);
 
         // totalPieces += (tempWhite&1) + (tempBlack&1) + (tempKings&1);
 
@@ -80,8 +80,8 @@ int Board::evaluate() {
     return (whiteScore - blackScore);
 }
 
-int Board::iterateMax(int depth, int alpha, int beta) {
-    if (evaluation == 1000000 || evaluation == -1000000) return evaluation;
+int Board::iterateMax(int depth, int alpha, int beta, Board* parent) {
+    if (evaluation == 1000000 || evaluation == -1000000 || evaluation == 0) return evaluation;
     while (this->depth < depth) {
         int maxEval = -100000000;
         if (this->continuations.size() == 0) {
@@ -96,7 +96,12 @@ int Board::iterateMax(int depth, int alpha, int beta) {
                 }
                 else {
                     // if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
-                    cont = allSearchedPositions[cont->hash()];
+                    if (allSearchedPositions[cont->hash()] == parent) {
+                        cont->evaluation = 0;
+                    }
+                    else {
+                        cont = allSearchedPositions[cont->hash()];
+                    }
                     // else {
                     //     cont->evaluation = cont->evaluate();
                     //     std::cout 
@@ -119,7 +124,7 @@ int Board::iterateMax(int depth, int alpha, int beta) {
         }
         else {
             for (int i = 0; i < continuations.size(); i++) {
-                int eval = continuations[i]->iterateMin(this->depth, alpha, beta);
+                int eval = continuations[i]->iterateMin(this->depth, alpha, beta, parent);
                 if (eval > maxEval) {
                     maxEval = eval;
                     if (eval > alpha) {
@@ -139,8 +144,8 @@ int Board::iterateMax(int depth, int alpha, int beta) {
     return this->evaluation;
 }
 
-int Board::iterateMin(int depth, int alpha, int beta) {
-    if (gameOver()) return evaluation;
+int Board::iterateMin(int depth, int alpha, int beta, Board* parent) {
+    if (evaluation == 1000000 || evaluation == -1000000 || evaluation == 0) return evaluation;
     while (this->depth < depth) {
         int minEval = 100000000;
         if (this->continuations.size() == 0) {
@@ -155,7 +160,12 @@ int Board::iterateMin(int depth, int alpha, int beta) {
                 }
                 else {
                     // if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
-                    cont = allSearchedPositions[cont->hash()];
+                    if (allSearchedPositions[cont->hash()] == parent) {
+                        cont->evaluation = 0;
+                    }
+                    else {
+                        cont = allSearchedPositions[cont->hash()];
+                    }
                     // else {
                     //     cont->evaluation = cont->evaluate();
                     //     std::cout 
@@ -176,9 +186,24 @@ int Board::iterateMin(int depth, int alpha, int beta) {
             }
 
         }
+        else if (depth != 3 || kings == 0) {
+            for (int i = 0; i < continuations.size(); i++) {
+                int eval = continuations[i]->iterateMax(this->depth, alpha, beta, parent);
+                if (eval < minEval) {
+                    minEval = eval;
+                    if (eval < beta) {
+                        beta = eval;
+                    }
+                    std::iter_swap(continuations.begin(), continuations.begin() + i);
+                }
+                if (eval <= alpha) {
+                    i = continuations.size();
+                }
+            }
+        }
         else {
             for (int i = 0; i < continuations.size(); i++) {
-                int eval = continuations[i]->iterateMax(this->depth, alpha, beta);
+                int eval = continuations[i]->iterateMax(this->depth, alpha, beta, this);
                 if (eval < minEval) {
                     minEval = eval;
                     if (eval < beta) {
@@ -209,12 +234,18 @@ int Board::iterateMin(int depth, int alpha, int beta) {
 Board Board::findBestContinuation(int depth) {
     std::cout << "\nBranched Iterations: " << depth - this->depth;
 
+    /**
+     * 0x6c63300
+     * 0x69a34a0
+     * 0x6c63250
+     * 0x6cfabe0
+     */
     if (activePlayer == WHITE) {
-        iterateMax(depth, -100000000, 100000000);
-        // quiesenceMax(depth, -100000000, 100000000);   
+        iterateMax(depth, -100000000, 100000000, this);
+        // quiesenceMax(depth, -100000000, 100000000);
     }
     else {
-        iterateMin(depth, -100000000, 100000000);
+        iterateMin(depth, -100000000, 100000000, this);
         // quiesenceMin(depth, -100000000, 100000000);
     }
 
@@ -240,7 +271,7 @@ Board Board::findBestContinuation(int depth) {
         }
     }
     
-    std::cout << "\nBranched Eval: " << bestEval/4
+    std::cout << "\nBranched Eval: " << bestEval/8
                 << "\nBranched Depth: " << this->depth;
 
     return bestCont;

@@ -71,9 +71,9 @@ class Board {
     //+ is white winning, - is black winning
     int evaluate();
 
-    int iterateMax(int depth, int alpha, int beta);
+    int iterateMax(int depth, int alpha, int beta, Board* parent);
 
-    int iterateMin(int depth, int alpha, int beta);
+    int iterateMin(int depth, int alpha, int beta, Board* parent);
 
     int quiesenceMax(int depth, int alpha, int beta);
 
