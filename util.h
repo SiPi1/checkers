@@ -28,6 +28,8 @@ public:
 
     static std::string toString(Board board);
 
+	static std::string announce(std::string msg);
+
     static bool isValidStart(Board board, Square square);
 
     static bool isValidPartialMove(Board board, std::vector<Square> partialMove);

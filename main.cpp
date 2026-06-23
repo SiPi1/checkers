@@ -93,16 +93,8 @@ int branchlessConversionTest() {
     Board board(150994944, 2105344, 153100288, 0);
 
     //board.pieces[0] -= 1;
-    std::cout << "-----------------------------\n"
-            << (board.toMove() == WHITE ? "X" : "O") << " TO MOVE\n"
-            << "Thinking...\n";
-
-        Board newBoard = board.findBestContinuation(board.depth == 0 ? 12 : 14);
-        std::cout << BoardUI::toString(newBoard, newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
-            << "Move played!\n";
-        board = newBoard;
     
-    while ((!board.gameOverCertain()) && (board.continuations.size() != 0)) {
+    while (!board.gameOverCertain()) {
         std::cout << "-----------------------------\n"
             << (board.toMove() == WHITE ? "X" : "O") << " TO MOVE\n"
             << "Thinking...\n";
@@ -113,10 +105,14 @@ int branchlessConversionTest() {
         board = newBoard;
         
     }
+    
     std::cout << BoardUI::toString(board)
-              << "\n\n|---------------------------|\n"
-              << "|     GAME OVER: " << (board.toMove() == WHITE ? "O" : "X") << " WINS     |" 
-              << "\n|---------------------------|\n";
+              << BoardUI::announce(
+                board.evaluation == 0 
+                ? "GAME OVER: DRAW" 
+                : (board.evaluation > 0 
+                    ? "GAME OVER: X WINS" 
+                    : "GAME OVER: O WINS"));
     return 0;
 }
 
