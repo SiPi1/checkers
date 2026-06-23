@@ -9,7 +9,11 @@
 
 
 std::hash<std::string> Board::hasher;
+#ifndef HIST
+#define HIST
 std::vector<Board> Board::history;
+std::unordered_map<uint64_t, int> Board::allReachedPositions;
+#endif
 
 Board::Board() {};
 Board::Board(uint32_t white, uint32_t black, uint32_t kings, int activePlayer) {
@@ -35,7 +39,7 @@ uint64_t Board::hash() {
     //(pieces[0] | (((uint64_t)pieces[1])<<31)) ^ hasher(std::to_string(kings)) ^ (activePlayer == WHITE);
 }
 
-bool Board::isEquivalent(Board b) {//unused
+bool Board::isEquivalent(Board b) {
     return (pieces[0] == b.pieces[0]) && (pieces[1] == b.pieces[1]) && (kings == b.kings) && (activePlayer = b.activePlayer);
 }
 
@@ -448,6 +452,7 @@ void Board::doMove(Square start, Square end) {
 Board Board::commitMove(std::vector<Square> move) {
     Board result = branch(move);
     history.push_back(*this);
+    allReachedPositions[hash()]++;
 
     for (Board* cont : continuations) {
         if (result.pieces[0] == (*cont).pieces[0]
@@ -482,13 +487,16 @@ bool Board::gameOver() {
 
 bool Board::gameOverCertain() {
     int posCounter = 0;
-    for (Board b : history) {
-        if (isEquivalent(b)) {
-            posCounter++;
-            if (posCounter == 2) {
-                return true;
-            }
-        }
+    // for (Board b : history) {
+    //     if (isEquivalent(b)) {
+    //         posCounter++;
+    //         if (posCounter == 2) {
+    //             return true;
+    //         }
+    //     }
+    // }
+    if (allReachedPositions.count(hash()) == 1 && allReachedPositions[hash()] > 1) {
+        return true;
     }
     return gameOver();
 }

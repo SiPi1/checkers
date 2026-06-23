@@ -13,6 +13,7 @@ class Board {
 
     static std::hash<std::string> hasher;
     static std::unordered_map<uint64_t, Board*> allSearchedPositions;
+    static std::unordered_map<uint64_t, int> allReachedPositions;
     static std::vector<Board> history;
 
     uint32_t pieces[2] = {(1<<12)-1, (4293918720U)};//trust ig - used to be ~((1<<20)-1) but gnu got mad

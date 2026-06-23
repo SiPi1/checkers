@@ -7,7 +7,12 @@
 #include "board.h"
 
 std::unordered_map<uint64_t, Board*> Board::allSearchedPositions;
-// std::vector<Board> Board::history;
+
+#ifndef HIST
+#define HIST
+std::vector<Board> Board::history;
+std::unordered_map<uint64_t, int> Board::allReachedPositions;
+#endif
 
 //+ is white winning, - is black winning
 int Board::evalOld() {
@@ -82,7 +87,7 @@ int Board::evaluate() {
 }
 
 int Board::iterateMax(int depth, int alpha, int beta, std::vector<Board*> parent) {
-    if (evaluation == 1000000 || evaluation == -1000000 || evaluation == 0) return evaluation;
+    if (evaluation == 1000000 || evaluation == -1000000 || (evaluation == 0 && continuations.size() == 0)) return evaluation;
     while (this->depth < depth) {
         int maxEval = -100000000;
         if (this->continuations.size() == 0) {
@@ -98,12 +103,10 @@ int Board::iterateMax(int depth, int alpha, int beta, std::vector<Board*> parent
                 else {
                     // if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
                     cont->evaluation = 1;
-                    for (Board* p : parent) {//0x7572a0
+                    for (Board* p : parent) {
                         if (allSearchedPositions[cont->hash()] == p) {
                             cont->evaluation = 0;
-                            cont->continuations = p->continuations;
-                            //maybe this means I don't have to make it an automatic return? 
-                            //My hope is that every iteration triggers this and marks a 0 around the loop, not changing this eval...
+                            // cont->continuations = p->continuations;
                         }
                     }
                     if (cont->evaluation != 0) {
@@ -155,7 +158,7 @@ int Board::iterateMax(int depth, int alpha, int beta, std::vector<Board*> parent
 }
 
 int Board::iterateMin(int depth, int alpha, int beta, std::vector<Board*> parent) {
-    if (evaluation == 1000000 || evaluation == -1000000 || evaluation == 0) return evaluation;
+    if (evaluation == 1000000 || evaluation == -1000000 || (evaluation == 0 && continuations.size() == 0)) return evaluation;
     while (this->depth < depth) {
         int minEval = 100000000;
         if (this->continuations.size() == 0) {
@@ -174,9 +177,7 @@ int Board::iterateMin(int depth, int alpha, int beta, std::vector<Board*> parent
                     for (Board* p : parent) {
                         if (allSearchedPositions[cont->hash()] == p) {
                             cont->evaluation = 0;
-                            cont->continuations = p->continuations;
-                            //maybe this means I don't have to make it an automatic return? 
-                            //My hope is that every iteration triggers this and marks a 0 around the loop, not changing this eval...
+                            // cont->continuations = p->continuations;
                         }
                     }
                     if (cont->evaluation != 0) {
@@ -238,13 +239,8 @@ int Board::iterateMin(int depth, int alpha, int beta, std::vector<Board*> parent
 Board Board::findBestContinuation(int depth) {
     std::cout << "\nBranched Iterations: " << depth - this->depth;
 
+    //TODO: Replace w hashmap and combine w other history data struct
     std::vector<Board*> repetitions;
-    /**
-     * 23076864
-     * 23199744
-     * 274857984
-     * 274735104
-     */
     
     if (activePlayer == WHITE) {
         iterateMax(depth, -100000000, 100000000, repetitions);
@@ -276,11 +272,21 @@ Board Board::findBestContinuation(int depth) {
             }
         }
     }
+
+    if (bestCont.evaluation == 0 && bestCont.continuations.size() == 0) {
+        // for (Board b: history) {
+        //     if (b.isEquivalent(bestCont)) {
+        //         bestCont = b;
+        //     }
+        // }
+        bestCont = *allSearchedPositions[bestCont.hash()];
+    }
     
     std::cout << "\nBranched Eval: " << bestEval/8
                 << "\nBranched Depth: " << this->depth;
 
     history.push_back(*this);
+    allReachedPositions[hash()]++;
 
     return bestCont;
 }
