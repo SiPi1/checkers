@@ -90,16 +90,24 @@ int branchedvbranchless() {
 }
 
 int branchlessConversionTest() {
-    Board board;
+    Board board(150994944, 2105344, 153100288, 0);
 
     //board.pieces[0] -= 1;
+    std::cout << "-----------------------------\n"
+            << (board.toMove() == WHITE ? "X" : "O") << " TO MOVE\n"
+            << "Thinking...\n";
+
+        Board newBoard = board.findBestContinuation(board.depth == 0 ? 12 : 14);
+        std::cout << BoardUI::toString(newBoard, newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
+            << "Move played!\n";
+        board = newBoard;
     
-    while (!board.gameOver()) {
+    while ((!board.gameOverCertain()) && (board.continuations.size() != 0)) {
         std::cout << "-----------------------------\n"
             << (board.toMove() == WHITE ? "X" : "O") << " TO MOVE\n"
             << "Thinking...\n";
 
-        Board newBoard = board.findBestContinuation(board.depth == 0 ? 12 : 8);
+        Board newBoard = board.findBestContinuation(board.depth == 0 ? 12 : 14);
         std::cout << BoardUI::toString(newBoard, newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
             << "Move played!\n";
         board = newBoard;

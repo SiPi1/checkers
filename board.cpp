@@ -9,6 +9,7 @@
 
 
 std::hash<std::string> Board::hasher;
+std::vector<Board> Board::history;
 
 Board::Board() {};
 Board::Board(uint32_t white, uint32_t black, uint32_t kings, int activePlayer) {
@@ -446,6 +447,8 @@ void Board::doMove(Square start, Square end) {
 
 Board Board::commitMove(std::vector<Square> move) {
     Board result = branch(move);
+    history.push_back(*this);
+
     for (Board* cont : continuations) {
         if (result.pieces[0] == (*cont).pieces[0]
             && result.pieces[1] == (*cont).pieces[1]
@@ -475,6 +478,19 @@ Board Board::branch() {
 
 bool Board::gameOver() {
     return getMoveablePieces() == 0;
+}
+
+bool Board::gameOverCertain() {
+    int posCounter = 0;
+    for (Board b : history) {
+        if (isEquivalent(b)) {
+            posCounter++;
+            if (posCounter == 2) {
+                return true;
+            }
+        }
+    }
+    return gameOver();
 }
 
 int Board::toMove() {return activePlayer;}

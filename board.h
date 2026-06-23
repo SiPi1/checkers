@@ -13,6 +13,7 @@ class Board {
 
     static std::hash<std::string> hasher;
     static std::unordered_map<uint64_t, Board*> allSearchedPositions;
+    static std::vector<Board> history;
 
     uint32_t pieces[2] = {(1<<12)-1, (4293918720U)};//trust ig - used to be ~((1<<20)-1) but gnu got mad
     uint32_t kings = 0;
@@ -63,6 +64,8 @@ class Board {
 
     bool gameOver();
 
+    bool gameOverCertain();
+
     int toMove();
 
     //+ is white winning, - is black winning
@@ -71,9 +74,9 @@ class Board {
     //+ is white winning, - is black winning
     int evaluate();
 
-    int iterateMax(int depth, int alpha, int beta, Board* parent);
+    int iterateMax(int depth, int alpha, int beta, std::vector<Board*> parent);
 
-    int iterateMin(int depth, int alpha, int beta, Board* parent);
+    int iterateMin(int depth, int alpha, int beta, std::vector<Board*> parent);
 
     int quiesenceMax(int depth, int alpha, int beta);
 

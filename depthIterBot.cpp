@@ -7,6 +7,7 @@
 #include "board.h"
 
 std::unordered_map<uint64_t, Board*> Board::allSearchedPositions;
+// std::vector<Board> Board::history;
 
 //+ is white winning, - is black winning
 int Board::evalOld() {
@@ -80,7 +81,7 @@ int Board::evaluate() {
     return (whiteScore - blackScore);
 }
 
-int Board::iterateMax(int depth, int alpha, int beta, Board* parent) {
+int Board::iterateMax(int depth, int alpha, int beta, std::vector<Board*> parent) {
     if (evaluation == 1000000 || evaluation == -1000000 || evaluation == 0) return evaluation;
     while (this->depth < depth) {
         int maxEval = -100000000;
@@ -96,10 +97,16 @@ int Board::iterateMax(int depth, int alpha, int beta, Board* parent) {
                 }
                 else {
                     // if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
-                    if (allSearchedPositions[cont->hash()] == parent) {
-                        cont->evaluation = 0;
+                    cont->evaluation = 1;
+                    for (Board* p : parent) {//0x7572a0
+                        if (allSearchedPositions[cont->hash()] == p) {
+                            cont->evaluation = 0;
+                            cont->continuations = p->continuations;
+                            //maybe this means I don't have to make it an automatic return? 
+                            //My hope is that every iteration triggers this and marks a 0 around the loop, not changing this eval...
+                        }
                     }
-                    else {
+                    if (cont->evaluation != 0) {
                         cont = allSearchedPositions[cont->hash()];
                     }
                     // else {
@@ -123,6 +130,9 @@ int Board::iterateMax(int depth, int alpha, int beta, Board* parent) {
 
         }
         else {
+            // if (((depth&1) == 1) && (depth != 1) && ((kings&pieces[0]) != 0) && ((kings&pieces[1]) != 0)) {
+                parent.push_back(this);
+            // }
             for (int i = 0; i < continuations.size(); i++) {
                 int eval = continuations[i]->iterateMin(this->depth, alpha, beta, parent);
                 if (eval > maxEval) {
@@ -144,7 +154,7 @@ int Board::iterateMax(int depth, int alpha, int beta, Board* parent) {
     return this->evaluation;
 }
 
-int Board::iterateMin(int depth, int alpha, int beta, Board* parent) {
+int Board::iterateMin(int depth, int alpha, int beta, std::vector<Board*> parent) {
     if (evaluation == 1000000 || evaluation == -1000000 || evaluation == 0) return evaluation;
     while (this->depth < depth) {
         int minEval = 100000000;
@@ -160,10 +170,16 @@ int Board::iterateMin(int depth, int alpha, int beta, Board* parent) {
                 }
                 else {
                     // if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
-                    if (allSearchedPositions[cont->hash()] == parent) {
-                        cont->evaluation = 0;
+                    cont->evaluation = 1;
+                    for (Board* p : parent) {
+                        if (allSearchedPositions[cont->hash()] == p) {
+                            cont->evaluation = 0;
+                            cont->continuations = p->continuations;
+                            //maybe this means I don't have to make it an automatic return? 
+                            //My hope is that every iteration triggers this and marks a 0 around the loop, not changing this eval...
+                        }
                     }
-                    else {
+                    if (cont->evaluation != 0) {
                         cont = allSearchedPositions[cont->hash()];
                     }
                     // else {
@@ -186,24 +202,12 @@ int Board::iterateMin(int depth, int alpha, int beta, Board* parent) {
             }
 
         }
-        else if (depth != 3 || kings == 0) {
+        else {
+            // if (((depth&1) == 1) && (depth != 1) && ((kings&pieces[0]) != 0) && ((kings&pieces[1]) != 0)) {
+                parent.push_back(this);
+            // }
             for (int i = 0; i < continuations.size(); i++) {
                 int eval = continuations[i]->iterateMax(this->depth, alpha, beta, parent);
-                if (eval < minEval) {
-                    minEval = eval;
-                    if (eval < beta) {
-                        beta = eval;
-                    }
-                    std::iter_swap(continuations.begin(), continuations.begin() + i);
-                }
-                if (eval <= alpha) {
-                    i = continuations.size();
-                }
-            }
-        }
-        else {
-            for (int i = 0; i < continuations.size(); i++) {
-                int eval = continuations[i]->iterateMax(this->depth, alpha, beta, this);
                 if (eval < minEval) {
                     minEval = eval;
                     if (eval < beta) {
@@ -234,18 +238,20 @@ int Board::iterateMin(int depth, int alpha, int beta, Board* parent) {
 Board Board::findBestContinuation(int depth) {
     std::cout << "\nBranched Iterations: " << depth - this->depth;
 
+    std::vector<Board*> repetitions;
     /**
-     * 0x6c63300
-     * 0x69a34a0
-     * 0x6c63250
-     * 0x6cfabe0
+     * 23076864
+     * 23199744
+     * 274857984
+     * 274735104
      */
+    
     if (activePlayer == WHITE) {
-        iterateMax(depth, -100000000, 100000000, this);
+        iterateMax(depth, -100000000, 100000000, repetitions);
         // quiesenceMax(depth, -100000000, 100000000);
     }
     else {
-        iterateMin(depth, -100000000, 100000000, this);
+        iterateMin(depth, -100000000, 100000000, repetitions);
         // quiesenceMin(depth, -100000000, 100000000);
     }
 
@@ -273,6 +279,8 @@ Board Board::findBestContinuation(int depth) {
     
     std::cout << "\nBranched Eval: " << bestEval/8
                 << "\nBranched Depth: " << this->depth;
+
+    history.push_back(*this);
 
     return bestCont;
 }
