@@ -91,12 +91,13 @@ int branchedvbranchless() {
 
 int branchlessConversionTest() {
     Board board;
+    board.kings = 1;
 
-    board.pieces[0] -= 1;
+    //board.pieces[0] -= 1;
     
-    while (!board.gameOver()) {
+    while (!board.gameOverCertain()) {
         std::cout << "-----------------------------\n"
-            << (board.toMove() != WHITE ? "BRANCHLESS" : "BRANCHED") << " TO MOVE\n"
+            << (board.toMove() == WHITE ? "X" : "O") << " TO MOVE\n"
             << "Thinking...\n";
 
         Board newBoard = board.findBestContinuation(board.depth == 0 ? 12 : 14);
@@ -105,10 +106,14 @@ int branchlessConversionTest() {
         board = newBoard;
         Timer::wait(0.5);
     }
+    
     std::cout << BoardUI::toString(board)
-              << "\n\n|---------------------------|\n"
-              << "|     GAME OVER: " << (board.toMove() == WHITE ? "O" : "X") << " WINS     |" 
-              << "\n|---------------------------|\n";
+              << BoardUI::announce(
+                board.evaluation == 0 
+                ? "GAME OVER: DRAW" 
+                : (board.evaluation > 0 
+                    ? "GAME OVER: X WINS" 
+                    : "GAME OVER: O WINS"));
     return 0;
 }
 

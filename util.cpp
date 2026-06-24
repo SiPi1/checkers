@@ -54,7 +54,44 @@ std::string BoardUI::toString(Board board) {
     return toString(board, 0);
 }
 
+std::string BoardUI::announce(std::string msg) {
+    std::vector<std::string> submsgs;
+    int maxSize = 0;
 
+    //seperate lines in msg, find longest
+    while (msg.find('\n') != -1) {
+        if (msg.find('\n') > maxSize) {
+            maxSize = msg.find('\n');
+        }
+        submsgs.push_back(msg.substr(0, msg.find('\n')));
+        msg = msg.substr(msg.find('\n')+1);
+    }
+    if (msg.length() > maxSize) {
+        maxSize = msg.length();
+    }
+    submsgs.push_back(msg);
+
+    //define border
+    std::string border = "|----------";
+
+    while (border.length() < maxSize + 11) {
+        border += "-";
+    }
+    border += "|";
+
+    //build msg
+    std::string announcement = border + "\n";
+    for (std::string m : submsgs) {
+        announcement += "|     " + m;
+        for (int i = maxSize - m.length(); i > 0; i--) {
+            announcement += " ";
+        }
+        announcement += "     |\n";
+    }
+    announcement += border + "\n";
+
+    return announcement;
+}
 
 bool BoardUI::isValidStart(Board board, Square square) {
     return (board.getMoveablePieces() & square.getBit()) > 0;
