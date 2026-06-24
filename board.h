@@ -75,9 +75,9 @@ class Board {
     //+ is white winning, - is black winning
     int evaluate();
 
-    int iterateMax(int depth, int alpha, int beta, std::vector<Board*> parent);
+    int iterateMax(int depth, int alpha, int beta, std::unordered_map<uint64_t, int>* reachedPos);
 
-    int iterateMin(int depth, int alpha, int beta, std::vector<Board*> parent);
+    int iterateMin(int depth, int alpha, int beta, std::unordered_map<uint64_t, int>* reachedPos);
 
     int quiesenceMax(int depth, int alpha, int beta);
 

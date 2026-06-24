@@ -486,19 +486,9 @@ bool Board::gameOver() {
 }
 
 bool Board::gameOverCertain() {
-    int posCounter = 0;
-    // for (Board b : history) {
-    //     if (isEquivalent(b)) {
-    //         posCounter++;
-    //         if (posCounter == 2) {
-    //             return true;
-    //         }
-    //     }
-    // }
-    if (allReachedPositions.count(hash()) == 1 && allReachedPositions[hash()] > 1) {
-        return true;
-    }
-    return gameOver();
+    return 
+        (allReachedPositions.count(hash()) == 1 && allReachedPositions[hash()] > 1) 
+        || gameOver();
 }
 
 int Board::toMove() {return activePlayer;}

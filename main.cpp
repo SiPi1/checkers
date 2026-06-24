@@ -90,7 +90,8 @@ int branchedvbranchless() {
 }
 
 int branchlessConversionTest() {
-    Board board(150994944<<1, 2105345<<1, 153100288<<1, 0);
+    Board board;
+    board.kings = 1;
 
     //board.pieces[0] -= 1;
     
