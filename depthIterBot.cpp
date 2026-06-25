@@ -240,123 +240,165 @@ int Board::iterateMin(int depth, int alpha, int beta, std::unordered_map<uint64_
     return this->evaluation;
 }
 
-// int Board::iterateMaxThreaded(int depth, std::atomic<int> *alpha, std::atomic<int> *beta) {
-//     if (evaluation == 1000000 || evaluation == -1000000) return evaluation;
-//     while (this->depth < depth) {  
-//         int maxEval = -100000000;
-//         if (this->continuations.size() == 0) {
-//             std::vector<std::vector<Square>> allMoves = getAllMoves();
-            
-//             for (int i = 0; i < allMoves.size(); i++) {
-//                 Board placeholder = branch(allMoves[i]);
-//                 Board* cont = new Board(placeholder.pieces[0], placeholder.pieces[1], placeholder.kings, placeholder.toMove());
-//                 if (allSearchedPositions.count(placeholder.hash()) == 0) {
-//                     cont->evaluation = cont->evaluate();
-//                     allSearchedPositions.insert({cont->hash(), cont});
-//                 }
-//                 else {
-//                     // if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
-//                     cont = allSearchedPositions[cont->hash()];
-//                     // else {
-//                     //     cont->evaluation = cont->evaluate();
-//                     //     std::cout 
-//                     //     << "\nTRANSPOSE MISS: w:" << cont->pieces[0] 
-//                     //     << " b:" << cont->pieces[1] 
-//                     //     << " k: " << cont->kings 
-//                     //     << " h:" << cont->hash() 
-//                     //     << " hk:" << hasher(std::to_string(cont->kings));
-//                     // }
-//                 }
+int Board::iterateMaxThreaded(int depth, int alpha, int beta, std::unordered_map<uint64_t, int>* reachedPos, std::unordered_map<uint64_t, int>* occupiedPos) {
+    if (evaluation == 1000000 || evaluation == -1000000 || (evaluation == 0 && continuations.size() == 0)) 
+        return evaluation;
 
-//                 if (cont->evaluation > maxEval) {
-//                     maxEval = cont->evaluation;
-//                     continuations.insert(continuations.begin(), cont);
-//                 }
-//                 else 
-//                     continuations.emplace_back(cont);
-//             }
+    while (this->depth < depth) {
+        int maxEval = -100000000;
 
-//         }
-//         else {
-//             for (int i = 0; i < continuations.size(); i++) {
-//                 int eval = continuations[i]->iterateMinThreaded(this->depth, alpha, beta);
-//                 if (eval > maxEval) {
-//                     maxEval = eval;
-//                     if (eval > alpha->load()) {
-//                         alpha->store(eval);
-//                     }
-//                     std::iter_swap(continuations.begin(), continuations.begin() + i);
-//                 }
-//                 if (eval >= beta->load()) {
-//                     // i = continuations.size();
-//                 }
-//             }
-//         }
+        if (this->continuations.size() == 0) {
 
-//         this->depth++;
-//         this->evaluation = maxEval;
-//     }
-//     return this->evaluation;
-// }
+            std::vector<std::vector<Square>> allMoves = getAllMoves();
+            for (int i = 0; i < allMoves.size(); i++) {
+                
+                Board* cont = new Board(branch(allMoves[i]));
+                uint64_t hash = cont->hash();
+                
+                if (allSearchedPositions.count(hash) == 0) {
+                    cont->evaluation = cont->evaluate();
+                    allSearchedPositions.insert({hash, cont});
+                }
+                else {
+                    // if (cont->isEquivalent(*allSearchedPositions[cont->hash()])) {
 
-// int Board::iterateMinThreaded(int depth, std::atomic<int> *alpha, std::atomic<int> *beta) {
-//     if (gameOver()) return evaluation;
-//     while (this->depth < depth) {
-//         int minEval = 100000000;
-//         if (this->continuations.size() == 0) {
-//             std::vector<std::vector<Square>> allMoves = getAllMoves();
-            
-//             for (int i = 0; i < allMoves.size(); i++) {
-//                 Board placeholder = branch(allMoves[i]);
-//                 Board* cont = new Board(placeholder.pieces[0], placeholder.pieces[1], placeholder.kings, placeholder.toMove());
-//                 if (allSearchedPositions.count(placeholder.hash()) == 0) {
-//                     cont->evaluation = cont->evaluate();
-//                     allSearchedPositions.insert({cont->hash(), cont});
-//                 }
-//                 else {
-//                     // if (cont->isEquivalent(*allSearchedPositions[cont->hash()]))
-//                     cont = allSearchedPositions[cont->hash()];
-//                     // else {
-//                     //     cont->evaluation = cont->evaluate();
-//                     //     std::cout 
-//                     //     << "\nTRANSPOSE MISS: w:" << cont->pieces[0] 
-//                     //     << " b:" << cont->pieces[1] 
-//                     //     << " k: " << cont->kings 
-//                     //     << " h:" << cont->hash() 
-//                     //     << " hk:" << hasher(std::to_string(cont->kings));
-//                     // }
-//                 }
+                    if (reachedPos->count(hash) == 0) {
+                        cont = allSearchedPositions[hash];
+                    }
+                    else {
+                        cont->evaluation = 0;//this misses for some reason
+                    }
 
-//                 if (cont->evaluation < minEval) {
-//                     minEval = cont->evaluation;
-//                     continuations.insert(continuations.begin(), cont);
-//                 }
-//                 else 
-//                     continuations.emplace_back(cont);
-//             }
+                    // } else {
+                    //     cont->evaluation = cont->evaluate();
+                    //     std::cout 
+                    //     << "\nTRANSPOSE MISS: w:" << cont->pieces[0] 
+                    //     << " b:" << cont->pieces[1] 
+                    //     << " k: " << cont->kings 
+                    //     << " h:" << cont->hash() 
+                    //     << " hk:" << hasher(std::to_string(cont->kings));
+                    // }
+                }
 
-//         }
-//         else {
-//             for (int i = 0; i < continuations.size(); i++) {
-//                 int eval = continuations[i]->iterateMaxThreaded(this->depth, alpha, beta);
-//                 if (eval < minEval) {
-//                     minEval = eval;
-//                     if (eval < beta->load()) {
-//                         beta->store(eval);
-//                     }
-//                     std::iter_swap(continuations.begin(), continuations.begin() + i);
-//                 }
-//                 if (eval <= alpha->load()) {
-//                     // i = continuations.size();
-//                 }
-//             }
-//         }
+                if (cont->evaluation > maxEval) {
+                    maxEval = cont->evaluation;
+                    continuations.insert(continuations.begin(), cont);
+                }
+                else {
+                    continuations.emplace_back(cont);
+                }
+            }
+        }
 
-//         this->depth++;
-//         this->evaluation = minEval;
-//     }
-//     return this->evaluation;
-// }
+        else {
+            // if (((depth&1) == 1) && (depth != 1) && ((kings&pieces[0]) != 0) && ((kings&pieces[1]) != 0)) {]
+                reachedPos->insert({hash(), 1});
+            // }
+            for (int i = 0; i < continuations.size(); i++) {
+                while (occupiedPos->count(continuations[i]->hash()) != 0) {}
+                occupiedPos->insert({continuations[i]->hash(), 0});
+                int eval = continuations[i]->iterateMinThreaded(this->depth, alpha, beta, reachedPos, occupiedPos);
+                occupiedPos->erase(continuations[i]->hash());
+
+                if (eval > maxEval) {
+                    maxEval = eval;
+                    if (eval > alpha) {
+                        alpha = eval;
+                    }
+                    std::iter_swap(continuations.begin(), continuations.begin() + i);
+                }
+                if (eval >= beta) {
+                    i = continuations.size();
+                }
+            }
+            reachedPos->erase(hash());
+        }
+
+        this->depth++;
+        this->evaluation = maxEval;
+    }
+    return this->evaluation;
+}
+
+int Board::iterateMinThreaded(int depth, int alpha, int beta, std::unordered_map<uint64_t, int>* reachedPos, std::unordered_map<uint64_t, int>* occupiedPos) {
+    if (evaluation == 1000000 || evaluation == -1000000 || (evaluation == 0 && continuations.size() == 0)) 
+        return evaluation;
+
+    while (this->depth < depth) {
+        int minEval = 100000000;
+
+        if (this->continuations.size() == 0) {
+
+            std::vector<std::vector<Square>> allMoves = getAllMoves();
+            for (int i = 0; i < allMoves.size(); i++) {
+                
+                Board* cont = new Board(branch(allMoves[i]));
+                uint64_t hash = cont->hash();
+                
+                if (allSearchedPositions.count(hash) == 0) {
+                    cont->evaluation = cont->evaluate();
+                    allSearchedPositions.insert({hash, cont});
+                }
+                else {
+                    // if (cont->isEquivalent(*allSearchedPositions[cont->hash()])) {
+                    
+                    if (reachedPos->count(hash) == 0) {
+                        cont = allSearchedPositions[hash];
+                    }
+                    else {
+                        cont->evaluation = 0;
+                    }
+
+                    // } else {
+                    //     cont->evaluation = cont->evaluate();
+                    //     std::cout 
+                    //     << "\nTRANSPOSE MISS: w:" << cont->pieces[0] 
+                    //     << " b:" << cont->pieces[1] 
+                    //     << " k: " << cont->kings 
+                    //     << " h:" << cont->hash() 
+                    //     << " hk:" << hasher(std::to_string(cont->kings));
+                    // }
+                }
+
+                if (cont->evaluation < minEval) {
+                    minEval = cont->evaluation;
+                    continuations.insert(continuations.begin(), cont);
+                }
+                else {
+                    continuations.emplace_back(cont);
+                }
+            }
+        }
+
+        else {
+            // if (((depth&1) == 1) && (depth != 1) && ((kings&pieces[0]) != 0) && ((kings&pieces[1]) != 0)) {
+                reachedPos->insert({hash(), 1});
+            // }
+            for (int i = 0; i < continuations.size(); i++) {
+                while (occupiedPos->count(continuations[i]->hash()) != 0) {}
+                occupiedPos->insert({continuations[i]->hash(), 0});
+                int eval = continuations[i]->iterateMaxThreaded(this->depth, alpha, beta, reachedPos, occupiedPos);
+                occupiedPos->erase(continuations[i]->hash());
+
+                if (eval < minEval) {
+                    minEval = eval;
+                    if (eval < beta) {
+                        beta = eval;
+                    }
+                    std::iter_swap(continuations.begin(), continuations.begin() + i);
+                }
+                if (eval <= alpha) {
+                    i = continuations.size();
+                }
+            }
+            reachedPos->erase(hash());
+        }
+
+        this->depth++;
+        this->evaluation = minEval;
+    }
+    return this->evaluation;
+}
 
 // int quiesenceMax(int depth, int alpha, int beta) {
 
@@ -370,9 +412,8 @@ Board Board::findBestContinuation(int depth) {
     std::cout << "\nBranched Iterations: " << depth - this->depth;
 
 
+    std::unordered_map<uint64_t, int> occupiedPos;
     std::unordered_map<uint64_t, int> r = allReachedPositions;
-    
-    
 
     if (this->depth == 0) {
         if (activePlayer == WHITE) {
@@ -393,29 +434,64 @@ Board Board::findBestContinuation(int depth) {
 
     auto iterate = 
         activePlayer == WHITE
-            ? [](std::vector<Board*> continuations, int startingPos, int depth, std::atomic<int> *alpha, std::atomic<int> *beta, std::unordered_map<uint64_t, int>* reachedPos, std::atomic<int> *threadCount) {
+            ? [](
+                std::vector<Board*> continuations, 
+                int startingPos, 
+                int depth, 
+                std::atomic<int> *alpha, 
+                std::atomic<int> *beta, 
+                std::unordered_map<uint64_t, int>* reachedPos,
+                std::unordered_map<uint64_t, int>* occupiedPos,
+                std::atomic<int> *threadCount) {
+
                 for (int i = startingPos; i < continuations.size(); i += threadCount->load()) {
-                    int eval = continuations[i]->iterateMin(depth-1, alpha->load(), beta->load(), reachedPos);
+                    int eval = continuations[i]->iterateMinThreaded(depth-1, alpha->load(), beta->load(), reachedPos, occupiedPos);
                     if (eval < beta->load()) {
                         beta->store(eval);
                     }
                 }
             }
-            : [](std::vector<Board*> continuations, int startingPos, int depth, std::atomic<int> *alpha, std::atomic<int> *beta, std::unordered_map<uint64_t, int>* reachedPos, std::atomic<int> *threadCount) {
+            : [](
+                std::vector<Board*> continuations, 
+                int startingPos, 
+                int depth, 
+                std::atomic<int> *alpha, 
+                std::atomic<int> *beta, 
+                std::unordered_map<uint64_t, int>* reachedPos,
+                std::unordered_map<uint64_t, int>* occupiedPos,
+                std::atomic<int> *threadCount) {
+
                 for (int i = startingPos; i < continuations.size(); i += threadCount->load()) {
-                    int eval = continuations[i]->iterateMax(depth-1, alpha->load(), beta->load(), reachedPos);
+                    int eval = continuations[i]->iterateMaxThreaded(depth-1, alpha->load(), beta->load(), reachedPos, occupiedPos);
                     if (eval > alpha->load()) {
                         alpha->store(eval);
                     }
                 }
             };
 
-    std::thread thr(iterate, continuations, threadCount.load()-1, depth, &alpha, &beta, new std::unordered_map<uint64_t, int>(allReachedPositions), &threadCount);
+    std::thread thr(
+        iterate, 
+        continuations, 
+        threadCount.load()-1, 
+        depth, 
+        &alpha, 
+        &beta, 
+        new std::unordered_map<uint64_t, int>(allReachedPositions), 
+        &occupiedPos, 
+        &threadCount);
+
     threadCount++;
     
 
     if (continuations.size() > threadCount.load()) {
-        iterate(continuations, threadCount.load()-1, depth, &alpha, &beta, new std::unordered_map<uint64_t, int>(allReachedPositions), &threadCount);
+        iterate(continuations, 
+            threadCount.load()-1, 
+            depth, 
+            &alpha, 
+            &beta, 
+            new std::unordered_map<uint64_t, int>(allReachedPositions), 
+            &occupiedPos, 
+            &threadCount);
     }
 
     thr.join();

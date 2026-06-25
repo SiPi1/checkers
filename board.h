@@ -80,9 +80,9 @@ class Board {
 
     int iterateMin(int depth, int alpha, int beta, std::unordered_map<uint64_t, int>* reachedPos);
 
-    int iterateMaxThreaded(int depth, std::atomic<int> *alpha, std::atomic<int> *beta);
+    int iterateMaxThreaded(int depth, int alpha, int beta, std::unordered_map<uint64_t, int>* reachedPos, std::unordered_map<uint64_t, int>* occupiedPos);
 
-    int iterateMinThreaded(int depth, std::atomic<int> *alpha, std::atomic<int> *beta);
+    int iterateMinThreaded(int depth, int alpha, int beta, std::unordered_map<uint64_t, int>* reachedPos, std::unordered_map<uint64_t, int>* occupiedPos);
 
     int quiesenceMax(int depth, int alpha, int beta);
 
