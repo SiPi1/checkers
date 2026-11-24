@@ -60,6 +60,73 @@ int gameLoop() {
     return 0;
 }
 
+int gameLoopBot(bool hard) {
+    Board board;
+    std::string in;
+    std::vector<Square> userMove;
+    BotAB botAB;
+    
+    while (!board.gameOver()) {
+        //Player's turn
+        std::cout << BoardUI::toString(board, board.getMoveablePieces());
+        in = "";
+        userMove.clear();
+
+        std::cout 
+            << (board.toMove() == WHITE ? "X" : "O") << " TO MOVE\n"
+            << "\nPick a piece to move: ";
+        std::cin >> in;
+        while (!BoardUI::isValidStart(board, Square::fromStr(in))) {
+            std::cout << "Pick a moveable piece: ";
+            std::cin >> in;
+        }
+        userMove.push_back(Square::fromStr(in));
+
+        std::cout << "Pick a destination: ";
+        std::cin >> in;
+        userMove.push_back(Square::fromStr(in));
+        while (!BoardUI::isValidPartialMove(board, userMove)) {
+            std::cout << "Pick a valid destination: ";
+            std::cin >> in;
+            userMove[1] = Square::fromStr(in);
+        }
+
+        while (!BoardUI::isValidMove(board, userMove)) {
+            std::cout << BoardUI::toString(board.branch(userMove));
+            std::cout << "Jump! Pick another destination: ";
+            std::cin >> in;
+            userMove.push_back(Square::fromStr(in));
+
+            while (!BoardUI::isValidPartialMove(board, userMove)) {
+                std::cout << "Pick a valid destination: ";
+                std::cin >> in;
+                userMove[userMove.size()-1] = Square::fromStr(in);
+            }
+        }
+        board.doMove(userMove);
+
+        //Bot's turn
+        if (hard) {
+            Board newBoard = board.findBestContinuation(board.depth == 0 ? 8 : 12);
+            std::cout << BoardUI::toString(newBoard, newBoard.pieces[board.toMove()] ^ board.pieces[board.toMove()])
+                << "Move played!\n";
+            board = newBoard;
+        }
+        else {
+            std::vector<Square> botMove = botAB.findBestMove(6, board);
+            board = board.commitMove(botMove);
+            std::cout << BoardUI::toString(board, botMove[0].getBit() + botMove[botMove.size()-1].getBit())
+                << "Move played!\n";
+        }
+
+    }
+    std::cout << BoardUI::toString(board)
+              << "\n\n|---------------------------|\n"
+              << "|     GAME OVER: " << (board.toMove() == WHITE ? "O" : "X") << " WINS     |" 
+              << "\n|---------------------------|\n";
+    return 0;
+}
+
 int branchedvbranchless() {
     Board board;
     BotAB botAB;
@@ -89,7 +156,7 @@ int branchedvbranchless() {
     return 0;
 }
 
-int branchlessConversionTest() {
+int conversionTest() {
     Board board;
     board.kings = 1;
 
@@ -282,5 +349,30 @@ void timetest2() {
 }
 
 int main() {
-    branchlessConversionTest();
+    std::cout << "WELCOME! Please select mode:\n"
+            << "-------------------\n"
+            << "1 : play against memory bot\n"
+            << "2 : play against simple bot\n"
+            << "3 : watch memory and simple bot play\n"
+            << "4 : watch memory bot convert\n";
+    int in;
+    std::cin >> in;
+    while (in < 1 || in > 4) {
+        std::cout << "\nPlease enter a number 1-4: ";
+        std::cin >> in;
+    }
+    switch(in) {
+        case 1:
+        gameLoopBot(false);
+        break;
+        case 2:
+        gameLoopBot(true);
+        break;
+        case 3:
+        branchedvbranchless();
+        break;
+        case 4:
+        conversionTest();
+        break;
+    }
 }
